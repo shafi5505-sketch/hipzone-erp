@@ -196,7 +196,7 @@ function localFS(){const st={},L={};const emit=c=>(L[c]||[]).forEach(f=>f(snap(c
  const ref=(c,id)=>({id,set:async(d,o)=>{st[c]=st[c]||{};st[c][id]=o&&o.merge?{...(st[c][id]||{}),...d}:d;fix(st[c][id]);emit(c)},update:async d=>{st[c][id]={...st[c][id],...d};fix(st[c][id]);emit(c)},delete:async()=>{delete st[c][id];emit(c)}});
  const fix=o=>{for(const k in o){if(o[k]&&o[k].__union){o[k]=[...(o.__prev?.[k]||[]),...o[k].__union]}}};
  const col=c=>({doc:id=>ref(c,id||uid()),where:()=>col(c),onSnapshot(f){(L[c]=L[c]||[]).push(f);setTimeout(()=>f(snap(c)));return()=>{}}});
- return{collection:col,batch:()=>{const ops=[];return{set:(r,d)=>ops.push(()=>r.set(d)),commit:async()=>{for(const o of ops)await o()}}},_st:st,_emit:emit};}
+ return{collection:col,batch:()=>{const ops=[];return{set:(r,d,o)=>ops.push(()=>r.set(d,o)),commit:async()=>{for(const o of ops)await o()}}},_st:st,_emit:emit};}
 const union=e=>LOCAL?{__union:[e]}:firebase.firestore.FieldValue.arrayUnion(e);
 async function addLog(l,entry,fields={}){entry={t:Date.now(),by:S.email,...entry};
  const cur=S.leads.get(l.id);if(cur){cur.log=[...(cur.log||[]),entry];Object.assign(cur,fields)}
@@ -406,6 +406,7 @@ V.imp=()=>{$('#title').textContent='Import';if(!isAdmin()){location.hash='more';
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Import leads</h2>
  <div class="card"><p style="margin-top:0">Choose the <b>hipzone-crm-import.json</b> file. Leads whose phone number already exists are skipped, so it is safe to run again.</p>
  <input type="file" id="ifile" accept=".json,application/json">${S.importMsg?`<p id="iprog" style="color:var(--grn);font-weight:700">${esc(S.importMsg)}</p>`:''}</div>
+ ${(()=>{const groups={};for(const l of all())if(!l.owner&&l.legacyOwner)groups[l.legacyOwner]=(groups[l.legacyOwner]||0)+1;const names=Object.keys(groups);return names.length?`<div class="card"><b>Give imported leads to their owners</b><p class="mut small" style="margin:4px 0 10px">These unassigned leads still carry the executive name from the Google Sheet. Add the person under Team first, then pick them here.</p>${names.map(n=>`<label class="f">${esc(n)} · ${groups[n]} unassigned leads<select data-bulk="${esc(n)}"><option value="">Keep unassigned</option>${salesUsers().map(u=>`<option value="${esc(u.email)}"${u.name.toLowerCase().split(' ')[0]===n.toLowerCase()?' selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`).join('')}<button class="pri" id="bgo" style="width:100%">Assign</button><p id="bprog" class="mut"></p></div>`:''})()}
  ${d?`<div class="card"><b>${d.leads.length} leads in file</b> · ${d.leads.filter(x=>x.archived).length} archive · ${d.leads.filter(x=>!x.archived&&OPEN_STAGES.includes(x.stage)).length} open
  <h3>Who owns these leads?</h3><p class="mut small" style="margin-top:0">Match each name from the sheet to a team member. Add people under Team first.</p>
  ${[...new Set(d.leads.map(x=>x.ownerName||''))].map(n=>{const c=d.leads.filter(x=>(x.ownerName||'')===n).length;const guess=salesUsers().find(u=>u.name.toLowerCase().split(' ')[0]===(n||'').toLowerCase());return `<label class="f">${esc(n||'(no executive)')} · ${c} leads<select data-map="${esc(n)}"><option value="">Unassigned</option>${salesUsers().map(u=>`<option value="${esc(u.email)}"${guess&&guess.email===u.email?' selected':''}>${esc(u.name)}</option>`).join('')}</select></label>`}).join('')}
@@ -413,7 +414,10 @@ V.imp=()=>{$('#title').textContent='Import';if(!isAdmin()){location.hash='more';
  <p class="mut small">Open leads with no follow-up date, or a date already past, get a new one spread over the next 10 working days, so nobody starts with a wall of overdue leads.</p>
  <button class="pri" id="igo" style="width:100%">Import now</button><p id="iprog" class="mut"></p></div>`:''}`;
  $('#ifile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const j=JSON.parse(await file.text());if(j.format!=='hipzone-crm-v1'||!Array.isArray(j.leads))throw new Error('Not a Hipzone CRM import file');S.importData=j;V.imp()}catch(err){toast(err.message)}};
- const go=$('#igo');if(go)go.onclick=()=>runImport()};
+ const go=$('#igo');if(go)go.onclick=()=>runImport();const bg=$('#bgo');if(bg)bg.onclick=()=>bulkAssign()};
+async function bulkAssign(){const map={};document.querySelectorAll('[data-bulk]').forEach(x=>{if(x.value)map[x.dataset.bulk]=x.value});const bp=$('#bprog');$('#bgo').disabled=true;let n=0,batch=fs.batch(),k=0;
+ for(const l of all()){if(l.owner||!map[l.legacyOwner])continue;batch.set(fs.collection('leads').doc(l.id),{owner:map[l.legacyOwner],updatedAt:Date.now()},{merge:true});n++;k++;if(k>=400){bp.textContent='Saving… '+n;await batch.commit();batch=fs.batch();k=0}}
+ if(k)await batch.commit();S.importMsg=`Assigned ${n} leads.`;toast(`Assigned ${n} leads`);formOpen=false;V.imp()}
 async function runImport(){const d=S.importData,map={};document.querySelectorAll('[data-map]').forEach(s=>map[s.dataset.map]=s.value);
  const arch=$('#iarch').checked,prog=$('#iprog'),go=$('#igo');go.disabled=true;
  const have=new Set(all().map(l=>intl(l.phone)).filter(p=>p.length>=8));
