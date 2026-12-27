@@ -75,6 +75,19 @@ service cloud.firestore {
       allow update: if fin() || (internal() && resource.data.email == myEmail() && request.resource.data.email == myEmail());
       allow delete: if isAdmin();
     }
+    // Support tickets
+    match /tickets/{id} {
+      allow read, create, update: if internal();
+      allow delete: if isAdmin();
+    }
+    // Leave: staff apply for themselves; managers and accounts approve
+    match /leaves/{id} {
+      allow read: if fin() || seesAll() || (internal() && resource.data.email == myEmail());
+      allow create: if internal() && request.resource.data.email == myEmail()
+        && (request.resource.data.status == 'Pending' || isAdmin());
+      allow update: if fin() || seesAll();
+      allow delete: if isAdmin() || (internal() && resource.data.email == myEmail() && resource.data.status == 'Pending');
+    }
     match /pos/{id} {
       allow read: if internal();
       allow write: if fin() || seesAll();
@@ -84,7 +97,7 @@ service cloud.firestore {
     match /{collection}/{docId} {
       allow read, write: if isStaff()
         && me().role != 'external'
-        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches']);
+        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves']);
     }
   }
 }
