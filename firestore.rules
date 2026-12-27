@@ -42,6 +42,8 @@ service cloud.firestore {
     match /projects/{id} {
       allow read: if internal() || (isStaff() && myEmail() in resource.data.get('team', []));
       allow write: if fin() || seesAll();
+      // Field staff can save the site location from the site
+      allow update: if internal() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['map', 'mapBy']);
     }
     match /items/{id} {
       allow read: if internal();

@@ -800,24 +800,44 @@ function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):nul
  <div class="f">Type</div><div class="pick" id="pj_t" style="margin-bottom:10px"><button type="button" data-v="project" class="${ty==='project'?'on':''}">Full project (house under construction)</button><button type="button" data-v="quick" class="${ty==='quick'?'on':''}">Quick job (existing house)</button></div>
  ${p?'':`<label class="f">Customer name *<input id="pj_c" value="${esc(c.name)}"></label><label class="f">Phone<input id="pj_p" type="tel" value="${esc(c.phone)}"></label>`}
  <label class="f">Project name *<input id="pj_n" value="${esc(p?.name||prefill.title||'')}" placeholder="e.g. Villa automation + CCTV"></label>
- ${fin()?`<label class="f">Order value (₹, before GST)<input id="pj_v" type="number" value="${esc(p?.value||prefill.est||'')}"></label>`:''}
+ ${fin()?`<div class="row2"><label class="f">Order value incl. GST (₹)<input id="pj_v" type="number" inputmode="decimal" value="${esc(p?.valueIncl||(p?.value?Math.round(p.value*(1+(p.gst??18)/100)):'')||prefill.est||'')}"></label><label class="f">GST %<select id="pj_g">${[18,28,12,5,0].map(g=>`<option${g===(p?.gst??18)?' selected':''}>${g}</option>`).join('')}</select></label></div><p class="mut small" id="pj_vx" style="margin:-4px 0 8px"></p>`:''}
+ <label class="f">Quotation link (from the quotation tool)<input id="pj_q" value="${esc(p?.quote||'')}" placeholder="Paste the quotation's link"></label><button type="button" class="ghost" id="pj_qi" style="margin:-4px 0 10px">Fill from quotation</button><p class="mut small" id="pj_qm" style="margin:-6px 0 8px"></p>
  <label class="f">Site address<input id="pj_s" value="${esc(p?.site||prefill.site||'')}" placeholder="Place, landmark"></label>
- <label class="f">Google Maps link<input id="pj_m" value="${esc(p?.map||'')}" placeholder="Paste the location pin link"></label>
+ <label class="f">Location<input id="pj_m" value="${esc(p?.map||'')}" placeholder="Paste a Google Maps link or coordinates"></label><button type="button" class="ghost" id="pj_here" style="margin:-4px 0 10px">📍 Use my current location</button>
  <label class="f">Target date (house warming or install)<input id="pj_d" type="date" value="${esc(p?.target||'')}"></label>
  <div class="f">Team on this project</div><div class="card" style="padding:6px 10px;background:var(--bg)">${fieldUsers().map(([e,u])=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-tm="${esc(e)}" ${team.includes(e)?'checked':''} style="width:20px;min-height:20px">${esc(u.name||e)}${esc(roleTag(u))}</label>`).join('')}</div>
  <button class="pri" id="pj_go" style="width:100%;margin-top:10px">${p?'Save':'Create'}</button>`);
+ const vx=()=>{const v=$('#pj_v'),x=$('#pj_vx');if(v&&x){const g=+$('#pj_g').value,a=+v.value||0;x.textContent=a?`Before GST ${inr(a/(1+g/100))} · GST ${inr(a-a/(1+g/100))}`:''}};
+ if($('#pj_v')){$('#pj_v').oninput=vx;$('#pj_g').onchange=vx;vx()}
+ $('#pj_here').onclick=()=>hereLoc(u=>{$('#pj_m').value=u});
+ $('#pj_qi').onclick=async()=>{const m=$('#pj_qm'),u=$('#pj_q').value.trim();if(!u){m.textContent='Paste the quotation link first.';return}m.textContent='Reading quotation…';const q=await readQuote(u);
+  if(!q){m.textContent='Could not read this link yet. It will be saved as a link. The quotation tool needs the small change described for your developer.';return}
+  if(q.total&&$('#pj_v'))$('#pj_v').value=Math.round(q.total);if(q.gstRate!=null&&$('#pj_g'))$('#pj_g').value=q.gstRate;vx();
+  if(q.customer?.name&&$('#pj_c')&&!$('#pj_c').value)$('#pj_c').value=q.customer.name;if(q.customer?.phone&&$('#pj_p')&&!$('#pj_p').value)$('#pj_p').value=q.customer.phone;
+  if(q.site&&!$('#pj_s').value)$('#pj_s').value=q.site;if(q.title&&!$('#pj_n').value)$('#pj_n').value=q.title;
+  window.__quoteItems=q.items||[];m.textContent=`Quotation ${q.quoteNo||''} read: ${inr(q.total||0)}${q.items?.length?' · '+q.items.length+' items go to Materials':''}.`};
  $('#sheet').querySelector('#pj_t').onclick=e=>{const b=e.target.closest('button');if(!b)return;b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')};
  $('#pj_go').onclick=async()=>{const n=$('#pj_n').value.trim();const type=$('#pj_t .on').dataset.v;const tm=[...document.querySelectorAll('[data-tm]')].filter(x=>x.checked).map(x=>x.dataset.tm);
-  const common={name:n,type,site:$('#pj_s').value.trim(),map:$('#pj_m').value.trim(),target:$('#pj_d').value,team:tm,...(fin()?{value:+$('#pj_v').value||0}:{})};
+  const vi=fin()?+$('#pj_v').value||0:0,g=fin()?+$('#pj_g').value:18;
+  const common={name:n,type,site:$('#pj_s').value.trim(),map:normMap($('#pj_m').value),target:$('#pj_d').value,team:tm,quote:$('#pj_q').value.trim(),...(fin()?{valueIncl:vi,gst:g,value:Math.round(vi/(1+g/100))}:{})};
   if(!n){toast('Project name needed');return}
   if(p){const upd={...common,custName:c.name,custPhone:c.phone};if(type!==pType(p)&&!PSTAGES[type].includes(pStage(p)))Object.assign(upd,{stage:PSTAGES[type][0],stageAt:today()});
-   if(!await saveDoc('projects',p.id,upd))return;await syncTeam(p.id,tm);closeSheet();toast('Saved');return}
+   if(!await saveDoc('projects',p.id,upd))return;await syncTeam(p.id,tm);await afterQuote(p.id,common.quote,tm);closeSheet();toast('Saved');return}
   const cn=$('#pj_c').value.trim();if(!cn){toast('Customer name needed');return}
   const ph=digits($('#pj_p').value);let cust=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||(prefill.leadId&&x.leadId===prefill.leadId)))?.id;
   if(!cust){cust=fs.collection('parties').doc().id;await saveDoc('parties',cust,{name:cn,phone:ph,kind:'customer',state:'Kerala',leadId:prefill.leadId||'',createdAt:Date.now()});if(LOCAL)A.parties.set(cust,{id:cust,name:cn,phone:ph,kind:'customer'})}
   const id=fs.collection('projects').doc().id;
   if(!await saveDoc('projects',id,{...common,code:nextProj(),cust,custName:cn,custPhone:ph,status:'Ongoing',stage:PSTAGES[type][0],stageAt:today(),start:today(),lead:prefill.leadId||'',by:S.email,createdAt:Date.now()}))return;
-  closeSheet();toast('Created');S.ptab='over';location.hash='project='+id}}
+  await afterQuote(id,common.quote,tm);closeSheet();toast('Created');S.ptab='over';location.hash='project='+id}}
+function normMap(v){v=String(v||'').trim();if(!v)return'';const m=v.match(/^\s*(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)\s*$/);if(m)return`https://www.google.com/maps/search/?api=1&query=${m[1]},${m[2]}`;if(/^https?:\/\//.test(v))return v;return'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v)}
+function hereLoc(cb){if(!navigator.geolocation){toast('Location is not available on this phone');return}toast('Getting location…');
+ navigator.geolocation.getCurrentPosition(pos=>{const {latitude:a,longitude:b}=pos.coords;cb(`https://www.google.com/maps/search/?api=1&query=${a.toFixed(6)},${b.toFixed(6)}`);toast('Location added')},err=>toast(err.code===1?'Allow location for this site in the browser':'Could not get location. Try outside.'),{enableHighAccuracy:true,timeout:15000})}
+async function readQuote(u){try{const r=await fetch(u+(u.includes('?')?'&':'?')+'format=json',{headers:{Accept:'application/json'}});if(!r.ok)return null;const j=await r.json();
+  if(j&&(j.total!=null||j.items))return{quoteNo:j.quoteNo||j.number||'',title:j.title||'',customer:j.customer||{},site:j.site||j.customer?.address||'',items:(j.items||[]).map(i=>({name:i.name||i.description||'',qty:+i.qty||1,unit:i.unit||'Nos',rate:+i.rate||0,gst:i.gst!=null?+i.gst:null})),total:+j.total||0,gstRate:j.gstRate!=null?+j.gstRate:null};return null}catch(e){return null}}
+async function afterQuote(pid,url,team){if(!url)return;const p=A.projects.get(pid);
+ if(![...W.docs.values()].some(d=>d.project===pid&&d.url===url)){const n=[...W.docs.values()].filter(d=>d.project===pid&&d.kind==='Quotation'&&d.name==='Quotation').length;await saveDoc('docs',fs.collection('docs').doc().id,{project:pid,kind:'Quotation',name:'Quotation',ver:n+1,url,path:'',by:S.email,at:Date.now(),team:team||[]})}
+ const it=window.__quoteItems;if(it&&it.length){const cur=p?.mats||[];const add=it.filter(i=>i.name&&!cur.some(m=>m.name.toLowerCase()===i.name.toLowerCase())).map(i=>{const st=pAll('items').find(x=>x.name.toLowerCase()===i.name.toLowerCase());return{name:i.name,itemId:st?.id||'',unit:i.unit||'Nos',qty:i.qty,status:'Needed'}});if(add.length)await saveDoc('projects',pid,{mats:[...cur,...add]})}
+ window.__quoteItems=null}
 async function syncTeam(pid,team){for(const d of W.docs.values())if(d.project===pid)await saveDoc('docs',d.id,{team})}
 
 /* ---------- project page ---------- */
@@ -849,8 +869,8 @@ V.project=id=>{const p=A.projects.get(id);$('#title').textContent='Project';if(!
   ${Object.entries(g).map(([k,arr])=>`<h3>${esc(k)}</h3>${arr.map(d=>`<div class="card" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><a href="${esc(d.url)}" target="_blank" rel="noopener" style="flex:1;color:inherit;text-decoration:none"><b>${esc(d.name)}</b> ${d.ver>1?chip('v'+d.ver):''}<div class="small mut">${esc(uname(d.by))} · ${esc(fwhen(d.at))}</div></a>${canPM()||d.by===S.email?`<button class="danger" data-deldoc="${esc(d.id)}" aria-label="Delete document">✕</button>`:''}</div>`).join('')}`).join('')||'<div class="card empty">No documents yet.</div>'}`}
  if(tab==='money'){const f=projFig(id),arr=pAll('txns').filter(t=>t.project===id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const cats={};for(const t of arr)for(const l of t.lines)if(l.a.startsWith('exp:'))cats[l.a.slice(4)]=(cats[l.a.slice(4)]||0)+l.dr-l.cr;
-  body=`<div class="kpis"><div class="kpi"><b style="font-size:19px">${inr(f.value)}</b><span>Order value</span></div><div class="kpi"><b style="font-size:19px">${inr(f.rec)}</b><span>Received</span></div><div class="kpi ${f.margin<0?'red':''}"><b style="font-size:19px">${inr(f.margin)}</b><span>Margin so far</span></div></div>
-  <div class="card"><dl><dt>Invoiced</dt><dd>${inr(f.inv)}</dd><dt>Still to collect</dt><dd>${inr(Math.max(0,(f.inv||f.value)-f.rec))}</dd>${Object.entries(cats).map(([c,v])=>`<dt>${esc(c)}</dt><dd>${inr(v)}</dd>`).join('')}<dt><b>Total cost</b></dt><dd>${inr(f.cost)}</dd></dl>
+  body=`<div class="kpis"><div class="kpi"><b style="font-size:19px">${inr(p.valueIncl||f.value*(1+(p.gst??18)/100))}</b><span>Order value incl. GST</span></div><div class="kpi"><b style="font-size:19px">${inr(f.rec)}</b><span>Received</span></div><div class="kpi ${f.margin<0?'red':''}"><b style="font-size:19px">${inr(f.margin)}</b><span>Margin so far</span></div></div>
+  <div class="card"><dl><dt>Before GST</dt><dd>${inr(f.value)}</dd><dt>Invoiced (before GST)</dt><dd>${inr(f.inv)}</dd><dt>Still to collect</dt><dd>${inr(Math.max(0,(p.valueIncl||f.value)-f.rec))}</dd>${p.quote?`<dt>Quotation</dt><dd><a href="${esc(p.quote)}" target="_blank" rel="noopener">Open</a></dd>`:''}${Object.entries(cats).map(([c,v])=>`<dt>${esc(c)}</dt><dd>${inr(v)}</dd>`).join('')}<dt><b>Total cost</b></dt><dd>${inr(f.cost)}</dd></dl>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><select id="pj_st" style="width:auto">${['Ongoing','Completed','On hold','Cancelled'].map(s=>`<option${s===(p.status||'Ongoing')?' selected':''}>${s}</option>`).join('')}</select><button class="ghost" id="pj_save">Save status</button></div></div>
   <h3>Entries</h3>${txList(arr)}`}
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button>${hero}${body}`;
@@ -885,9 +905,11 @@ function visitSheet(vid){const v=W.visits.get(vid);if(!v)return;const mine=(v.wh
  openSheet(`<h3>${esc(v.purpose||VKINDS[v.kind]||'Visit')}</h3><p class="mut small" style="margin-top:-6px">${esc(fdate(v.date))} ${esc(v.time||'')} · ${esc(v.pcode||'')} ${esc(v.pname||'')}</p>
  <div class="card"><dl><dt>Customer</dt><dd>${esc(v.custName||'')}</dd><dt>Site</dt><dd>${esc(v.site||'')}</dd><dt>Team</dt><dd>${esc((v.who||[]).map(uname).join(', '))}</dd>${v.notes?`<dt>Instructions</dt><dd>${esc(v.notes)}</dd>`:''}${v.doneNote?`<dt>Outcome</dt><dd>${esc(v.doneNote)}</dd>`:''}</dl>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${v.phone?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" href="tel:+${esc(intl(v.phone))}">Call</a>`:''}${ml?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" target="_blank" rel="noopener" href="${esc(ml)}">Directions</a>`:''}${!isExt()||A.projects.get(v.project)?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" href="#project=${esc(v.project)}">Project</a>`:''}</div></div>
+ ${!isExt()&&v.status==='planned'&&(mine||canPM())?`<button class="ghost" id="vs_loc" style="width:100%;margin-bottom:8px">📍 Save my current location as the site location</button>`:''}
  ${!isExt()?`<div class="card"><b>Expenses on this visit: ${inr(visitCost(vid))}</b>${ex.map(t=>`<div class="small mut">${esc(t.cat||'')} · ${inr(t.amt)} · ${esc(uname(t.by))}</div>`).join('')}<button class="ghost" id="vs_exp" style="margin-top:8px">+ Add expense for this visit</button></div>`:''}
  ${v.status==='planned'&&can?`<label class="f">What was done<textarea id="vs_note" placeholder="Work done, pending items, next step"></textarea></label><button class="pri" id="vs_done" style="width:100%">Mark done</button>`:''}
  ${canPM()&&v.status==='planned'?`<div style="display:flex;gap:8px;margin-top:8px"><button class="ghost" id="vs_re" style="flex:1">Reschedule</button><button class="danger" id="vs_cx" style="flex:1">Cancel visit</button></div>`:''}`);
+ const l1=$('#vs_loc');if(l1)l1.onclick=()=>hereLoc(async u=>{await saveDoc('projects',v.project,{map:u,mapBy:S.email});for(const x of W.visits.values())if(x.project===v.project&&x.status==='planned'&&(canPM()||(x.who||[]).includes(S.email)))await saveDoc('visits',x.id,{map:u});l1.textContent='Site location saved'});
  const e1=$('#vs_exp');if(e1)e1.onclick=()=>{S.prefill={visit:vid,project:v.project};closeSheet();location.hash='entry=expense'};
  const d1=$('#vs_done');if(d1)d1.onclick=async()=>{await saveDoc('visits',vid,{status:'done',doneNote:$('#vs_note').value.trim(),doneAt:Date.now(),doneBy:S.email});closeSheet();toast('Marked done')};
  const r1=$('#vs_re');if(r1)r1.onclick=()=>schedSheet(v.project,v);
