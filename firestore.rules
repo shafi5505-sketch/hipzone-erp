@@ -7,10 +7,11 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email != null
         && exists(/databases/$(database)/documents/users/$(myEmail()));
     }
-    function myRole() { return get(/databases/$(database)/documents/users/$(myEmail())).data.role; }
-    function isAdmin() { return isStaff() && myRole() == 'admin'; }
-    // Admin and Manager see every lead; Sales see only leads they own.
-    function seesAll() { return isStaff() && myRole() in ['admin', 'manager']; }
+    function me() { return get(/databases/$(database)/documents/users/$(myEmail())).data; }
+    function isAdmin() { return isStaff() && me().role == 'admin'; }
+    function seesAll() { return isStaff() && me().role in ['admin', 'manager']; }
+    // Accounts access: admins, plus anyone ticked "Accounts access" in Team
+    function fin() { return isStaff() && (me().role == 'admin' || me().get('acc', false) == true); }
 
     match /users/{email} {
       allow read: if isStaff();
@@ -24,9 +25,36 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Other modules (added in later phases)
+    // Accounts entries: finance sees all; others see only entries that involve them
+    match /txns/{id} {
+      allow read: if fin() || (isStaff() && myEmail() in resource.data.who);
+      allow create: if fin() || (isStaff() && request.resource.data.by == myEmail()
+                      && request.resource.data.type in ['receipt', 'expense', 'transfer']);
+      allow update, delete: if fin();
+    }
+
+    match /parties/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff();
+      allow update, delete: if fin();
+    }
+    match /projects/{id} {
+      allow read: if isStaff();
+      allow write: if fin() || seesAll();
+    }
+    match /items/{id} {
+      allow read: if isStaff();
+      allow write: if fin();
+    }
+    match /meta/{id} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+
+    // Later modules
     match /{collection}/{docId} {
-      allow read, write: if isStaff() && !(collection in ['users', 'leads']);
+      allow read, write: if isStaff()
+        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta']);
     }
   }
 }
