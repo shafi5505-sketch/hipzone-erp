@@ -436,12 +436,14 @@ async function runImport(){const d=S.importData,map={};document.querySelectorAll
  S.importMsg=`Done: ${n} imported, ${skip} skipped.`;toast(`Imported ${n} leads`);S.importData=null;formOpen=false;V.imp()}
 
 /* ================= ACCOUNTS ================= */
-const EXP_CATS=['Material','Labour / subcontract','Travel / fuel','Food','Rent','Electricity / internet','Marketing','Salary','Tools','Vehicle','Office','Warranty service','Bank charges','Misc'];
+const EXP_CATS=['Material','Labour / subcontract','Travel / fuel','Food','Rent','Electricity / internet','Marketing','Salary','Tools','Vehicle','Office','Warranty service','Bank charges','Investor return / interest','Misc'];
 const INC_CATS=['Sales','Service charge','AMC','Other income'];
 const MODES=['UPI','Bank transfer','Cash','Cheque','Card'];
 const BANKS=[['bank:sib','SIB Bank'],['bank:hdfc','HDFC Bank'],['cash:office','Office cash']];
 const GROUPCOS=[['co:strive','Strive'],['co:aqua','Aqua Labs']];
-const TTYPES={receipt:'Payment received',expense:'Expense',vbill:'Vendor bill',vpay:'Vendor payment',transfer:'Transfer',invoice:'GST invoice',salary:'Salary posted',salpay:'Salary paid',issue:'Material issued',opening:'Opening balance',journal:'Adjustment'};
+const TTYPES={receipt:'Payment received',expense:'Expense',vbill:'Vendor bill',vpay:'Vendor payment',transfer:'Transfer',invoice:'GST invoice',salary:'Salary posted',salpay:'Salary paid',issue:'Material issued',opening:'Opening balance',journal:'Adjustment',loan:'Loans, capital & assets'};
+const BOOKK={asset:['fa','Fixed asset'],loan:['loan','Loan / investor'],capital:['cap','Partner capital']};
+const books=kind=>pAll('parties').filter(p=>p.kind===kind).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[BOOKK[kind][0]+':'+p.id,p.name,p]);
 const A={parties:new Map(),projects:new Map(),txns:new Map(),items:new Map(),meta:{},ver:0,ready:false,subs:[]};
 const fin=()=>isAdmin()||S.me?.acc===true;
 const pAll=k=>[...A[k].values()];
@@ -449,7 +451,7 @@ const staffCash=()=>[...S.users.entries()].filter(([e,u])=>u.active!==false).map
 const moneyAccts=()=>[...BANKS,...staffCash(),...GROUPCOS];
 function accName(a){if(!a)return'';const [p,...r]=a.split(':');const k=r.join(':');
  const fixed=Object.fromEntries([...BANKS,...GROUPCOS,['gst:out','GST output'],['gst:in','GST input'],['stock','Stock'],['open','Opening balance equity']]);if(fixed[a])return fixed[a];
- if(p==='cash')return'Cash · '+uname(k);if(p==='emp')return'Salary · '+uname(k);if(p==='cust'||p==='vend')return A.parties.get(k)?.name||'(party)';
+ if(p==='cash')return'Cash · '+uname(k);if(p==='emp')return'Salary · '+uname(k);if(['cust','vend','fa','loan','cap'].includes(p))return A.parties.get(k)?.name||'(party)';
  if(p==='inc')return'Income · '+k;if(p==='exp')return'Expense · '+k;return a}
 function balances(){if(A._bv===A.ver&&A._b)return A._b;const b={};for(const t of A.txns.values())for(const l of t.lines||[])b[l.a]=(b[l.a]||0)+(+l.dr||0)-(+l.cr||0);A._b=b;A._bv=A.ver;return b}
 const bal=a=>balances()[a]||0;
@@ -496,15 +498,20 @@ V.money=()=>{$('#title').textContent='Money';
  const b=balances(),t=today();
  const recv=Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v>0).reduce((s,[,v])=>s+v,0);
  const adv=-Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v<0).reduce((s,[,v])=>s+v,0);
- const pay=-sumPrefix('vend:');const sal=-sumPrefix('emp:');const staff=staffCash().reduce((s,[a])=>s+(b[a]||0),0);
+ const pay=-sumPrefix('vend:');const sal=-sumPrefix('emp:');const staff=staffCash().reduce((s,[a])=>s+Math.max(b[a]||0,0),0),owedStaff=staffCash().reduce((s,[a])=>s+Math.max(-(b[a]||0),0),0);
  const dueWeek=pAll('parties').filter(p=>p.kind==='vendor').flatMap(p=>vendorBills(p.id)).filter(x=>x.due&&x.due<=addDays(t,7));
  const k=(l,v,h,cls='')=>`<a class="kpi ${cls}" href="#${h}"><b style="font-size:19px">${inr(v)}</b><span>${l}</span></a>`;
- const act=[['receipt','+ Payment received'],['expense','+ Expense'],['vbill','+ Vendor bill'],['vpay','Pay vendor'],['transfer','Transfer'],['invoice','GST invoice'],['salpay','Pay salary'],['issue','Issue material']];
+ const act=[['receipt','+ Payment received'],['expense','+ Expense'],['vbill','+ Vendor bill'],['vpay','Pay vendor'],['transfer','Transfer'],['invoice','GST invoice'],['salpay','Pay salary'],['issue','Issue material'],['loan','Loans & assets']];
+ const svcOpen=pAll('txns').filter(x=>x.type==='receipt'&&x.svc&&!pAll('txns').some(i=>i.type==='invoice'&&i.party===x.party&&(i.date||'')>=(x.date||'')));
+ const loanDue=books('loan').filter(([a,,p])=>+p.monthly>0&&-(b[a]||0)>0&&!pAll('txns').some(x=>x.type==='loan'&&x.act==='return'&&x.party===p.id&&(x.date||'').slice(0,7)===t.slice(0,7)));
  const recent=pAll('txns').sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0)).slice(0,15);
  $('#view').innerHTML=`<h2>Money</h2>
  <div class="kpis">${k('SIB Bank',b['bank:sib']||0,'ledger=bank:sib')}${k('HDFC Bank',b['bank:hdfc']||0,'ledger=bank:hdfc')}${k('Office cash',b['cash:office']||0,'ledger=cash:office')}</div>
  <div class="kpis">${k('Cash with staff',staff,'accounts')}${k('To collect',recv,'parties=customer')}${k('Vendors to pay',pay,'parties=vendor','red')}</div>
  <div class="kpis">${k('Advances held',adv,'parties=customer')}${k('Salary due',sal,'payroll','red')}${k('Vendor due 7 days',dueWeek.reduce((s,x)=>s+x.open,0),'parties=vendor','red')}</div>
+ ${svcOpen.length?`<div class="card" style="border-left:4px solid var(--amb)"><b>Paid service collections to invoice (${svcOpen.length})</b><p class="mut small" style="margin:4px 0">Raise a GST invoice for each. It clears the customer's advance.</p>${svcOpen.slice(0,8).map(x=>`<div class="small" data-tx="${esc(x.id)}" style="cursor:pointer;padding:4px 0">${esc(fdate(x.date))} · ${esc(A.parties.get(x.party)?.name||'')} · ${inr(x.amt)} · ${esc(uname(x.by))}</div>`).join('')}</div>`:''}
+ ${loanDue.length?`<div class="card" style="border-left:4px solid var(--amb)"><b>Investor return due this month</b>${loanDue.map(([a,l,p])=>`<div class="small" style="padding:4px 0">${esc(l)} · ${inr(p.monthly)}</div>`).join('')}<a href="#entry=loan" class="small">Record payment</a></div>`:''}
+ ${owedStaff?`<div class="kpis">${k('Owed to staff',owedStaff,'accounts','red')}</div>`:''}
  <div class="pick" style="margin:12px 0">${act.map(([ty,l])=>`<a class="ghost" style="text-decoration:none;padding:10px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;font-weight:600" href="#entry=${ty}">${l}</a>`).join('')}</div>
  <div class="card" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${[['accounts','Accounts & bank reconciliation'],['projects','Projects'],['parties=customer','Customers'],['parties=vendor','Vendors'],['items','Inventory'],['payroll','Salary'],['accrep','Reports'],['accset','Opening balances & lock']].map(([h,l])=>`<a href="#${h}" style="padding:12px;border-radius:10px;background:var(--bg);text-decoration:none;color:var(--ink);font-weight:600">${l}</a>`).join('')}</div>
  <h3>Recent entries</h3>${txList(recent)}`};
@@ -532,22 +539,27 @@ V.entry=type=>{formOpen=true;const tech=!fin();$('#title').textContent=TTYPES[ty
  const date=F('Date','<input id="e_date" type="date" value="'+today()+'">');
  const note=F('Note','<input id="e_note" placeholder="Narration">');
  let body='';
- if(type==='receipt')body=amt+F('Customer *',partySel('customer'))+F('Project',projSel())+(tech?`<input type="hidden" id="e_to" value="${esc(myCash)}"><p class="mut small">Goes into your cash balance.</p>`:F('Received into',acctSel('e_to','bank:sib')))+F('Mode','<select id="e_mode">'+MODES.map(m=>`<option>${m}</option>`).join('')+'</select>')+date+note;
+ if(type==='receipt')body=amt+F('Customer *',partySel('customer'))+F('For *','<div class="pick" id="e_rfor"><button type="button" data-v="project" class="on">Project</button><button type="button" data-v="service">Paid service</button></div>')+`<div id="e_projw">${F('Project',projSel())}</div>`+(tech?F('Where is the money now? *',acctSel('e_to',myCash,[[myCash,'With me (cash)'],['bank:sib','Paid to company SIB (UPI / QR)'],['bank:hdfc','Paid to company HDFC (UPI / QR)']]))+'<p class="mut small">Ask customers to pay the company QR. Take cash only if they insist, and hand it over within 48 hours.</p>':F('Received into',acctSel('e_to','bank:sib')))+F('Mode','<select id="e_mode">'+MODES.map(m=>`<option>${m}</option>`).join('')+'</select>')+date+note;
  if(type==='expense')body=amt+F('Category *','<select id="e_cat">'+EXP_CATS.filter(c=>c!=='Salary').map(c=>`<option>${c}</option>`).join('')+'</select>')+F('For *','<div class="pick" id="e_for"><button type="button" data-v="project" class="on">Project</button><button type="button" data-v="warranty">Warranty service</button><button type="button" data-v="office">Office</button></div>')+`<div id="e_projw">${F('Project',projSel('e_proj',false))}</div>`+(tech?`<input type="hidden" id="e_from" value="${esc(myCash)}">`:F('Paid from',acctSel('e_from',myCash)))+date+note+'<p class="mut small">Keep the bill. Bill photos come with the storage upgrade.</p>';
  if(type==='vbill')body=F('Vendor *',partySel('vendor'))+`<div class="row2">${F('Bill number *','<input id="e_billno">')}${date}</div><div class="row2">${F('Taxable amount (₹) *','<input id="e_taxable" type="number" step="any" inputmode="decimal">')}${F('GST %','<select id="e_gst"><option>18</option><option>28</option><option>12</option><option>5</option><option>0</option></select>')}</div><p id="e_tot" class="mut"></p>`+F('Goes to','<div class="pick" id="e_dest"><button type="button" data-v="project" class="on">A project</button><button type="button" data-v="stock">Stock</button><button type="button" data-v="office">Office</button></div>')+`<div id="e_projw">${F('Project',projSel('e_proj',false))}</div>`+F('Category','<select id="e_cat">'+['Material','Labour / subcontract','Tools','Office','Misc'].map(c=>`<option>${c}</option>`).join('')+'</select>')+note;
  if(type==='vpay')body=F('Vendor *',partySel('vendor'))+`<div id="e_open" class="small mut" style="margin:-6px 0 10px"></div>`+amt+F('Paid from',acctSel('e_from','bank:sib'))+F('Mode','<select id="e_mode">'+MODES.map(m=>`<option>${m}</option>`).join('')+'</select>')+date+note;
  if(type==='transfer')body=amt+F('From',tech?`<input disabled value="My cash"><input type="hidden" id="e_from" value="${esc(myCash)}">`:acctSel('e_from','cash:office'))+F('To',acctSel('e_to',tech?'cash:office':'bank:sib',moneyAccts().filter(([a])=>!tech||a!==myCash)))+date+note+'<p class="mut small">Use for cash handover, bank deposits, bank to bank, and money to or from Strive or Aqua Labs.</p>';
  if(type==='invoice'){invLines=[{d:'',q:1,r:'',g:18}];body=F('Customer *',partySel('customer'))+F('Project',projSel())+`<div class="row2">${F('Invoice no.','<input id="e_no" value="'+esc(nextNo('HZ','invoice'))+'">')}${date}</div><div id="e_lines"></div>`+note}
  if(type==='salpay')body=F('Employee *','<select id="e_emp"><option value="">Select</option>'+[...S.users.entries()].filter(([e,u])=>u.active!==false).map(([e,u])=>`<option value="${esc(e)}">${esc(u.name||e)}${-bal('emp:'+e)?' · due '+inr(-bal('emp:'+e)):''}</option>`).join('')+'</select>')+amt+F('Type','<div class="pick" id="e_kind"><button type="button" data-v="Salary" class="on">Salary</button><button type="button" data-v="Advance">Advance</button></div>')+F('Paid from',acctSel('e_from','bank:sib'))+date+note;
+ if(type==='loan'){const all=[...books('loan'),...books('capital'),...books('asset')];
+  body=F('What happened *','<div class="pick" id="e_act"><button type="button" data-v="return" class="on">Paid monthly return / interest</button><button type="button" data-v="repay">Repaid a loan</button><button type="button" data-v="take">Received loan or capital</button><button type="button" data-v="buy">Bought an asset</button></div>')
+  +F('Which one *',`<select id="e_book"><option value="">Select</option><option value="__new">+ New</option>${all.map(([a,l,p])=>`<option value="${esc(a)}" data-m="${+p.monthly||0}">${esc(l)} · ${esc(BOOKK[p.kind][1])}</option>`).join('')}</select><div id="e_book_new" style="display:none;margin-top:8px" class="row2"><input id="e_bk_n" placeholder="Name, e.g. Investor - Rahim"><select id="e_bk_k"><option value="loan">Loan / investor</option><option value="capital">Partner capital</option><option value="asset">Fixed asset</option></select></div>`)
+  +amt+F('Bank or cash account',acctSel('e_from','bank:sib'))+date+note+'<p class="mut small">Monthly return on investor money is recorded as a cost (Investor return / interest), not as a repayment.</p>'}
  if(type==='issue')body=F('Item *','<select id="e_item"><option value="">Select</option>'+pAll('items').sort((a,b)=>a.name.localeCompare(b.name)).map(i=>`<option value="${esc(i.id)}">${esc(i.name)} · ${+i.qty||0} ${esc(i.unit||'')} in stock</option>`).join('')+'</select>')+F('Quantity *','<input id="e_qty" type="number" step="any" inputmode="decimal">')+F('Project *',projSel('e_proj',false))+date+note;
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>${esc(TTYPES[type])}</h2><form id="eform" class="card" novalidate>${body}<button class="pri" type="submit" style="width:100%;min-height:52px;font-size:16px">Save</button></form>`;
  const f=$('#eform');
  if(type==='invoice')drawInv();
  const pickOn=id=>f.querySelector(`#${id} .on`)?.dataset.v;
  f.addEventListener('click',e=>{const b=e.target.closest('.pick button');if(b){b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
-   const w=$('#e_projw');if(w&&(b.parentElement.id==='e_for'||b.parentElement.id==='e_dest'))w.style.display=['project','warranty'].includes(b.dataset.v)?'':'none'}
+   const w=$('#e_projw');if(w&&(b.parentElement.id==='e_for'||b.parentElement.id==='e_dest'||b.parentElement.id==='e_rfor'))w.style.display=['project','warranty'].includes(b.dataset.v)?'':'none'}
   if(e.target.dataset.addline){invLines.push({d:'',q:1,r:'',g:18});drawInv()}if(e.target.dataset.rm){invLines.splice(+e.target.dataset.rm,1);drawInv()}});
- f.addEventListener('change',e=>{const t=e.target;if(t.id==='e_party'){$('#e_party_new').style.display=t.value==='__new'?'grid':'none';
+ f.addEventListener('change',e=>{const t=e.target;if(t.id==='e_book'){$('#e_book_new').style.display=t.value==='__new'?'grid':'none';const m=+t.selectedOptions[0]?.dataset.m||0;if(m&&pickOn('e_act')==='return'&&!$('#e_amt').value)$('#e_amt').value=m}
+  if(t.id==='e_party'){$('#e_party_new').style.display=t.value==='__new'?'grid':'none';
    const ps=$('#e_proj');if(ps&&t.value&&t.value!=='__new'){[...ps.options].forEach(o=>o.hidden=!!o.value&&o.dataset.cust!==t.value)}
    if(type==='vpay'&&t.value&&t.value!=='__new'){const ob=vendorBills(t.value);$('#e_open').textContent=ob.length?`Open bills: ${ob.map(x=>(x.billNo||'opening')+' '+inr(x.open)).join(', ')} · total ${inr(ob.reduce((s,x)=>s+x.open,0))}`:'No open bills'}}});
  f.addEventListener('input',e=>{if(e.target.id==='e_taxable'||e.target.id==='e_gst'){const tx=+$('#e_taxable').value||0,g=+$('#e_gst').value||0;$('#e_tot').textContent=`GST ${inr(tx*g/100)} · Bill total ${inr(tx*(1+g/100))}`}
@@ -555,7 +567,7 @@ V.entry=type=>{formOpen=true;const tech=!fin();$('#title').textContent=TTYPES[ty
  f.addEventListener('submit',async e=>{e.preventDefault();const v=id=>($('#'+id)?.value||'').trim();const a=+v('e_amt');
   const getParty=async kind=>{let p=v('e_party');if(p==='__new'){const n=v('e_party_nn');if(!n){toast('Enter the '+kind+' name');return null}const ex=pAll('parties').find(x=>x.kind===kind&&x.name.toLowerCase()===n.toLowerCase());if(ex)return ex.id;p=fs.collection('parties').doc().id;if(!await saveDoc('parties',p,{name:n,phone:digits(v('e_party_np')),kind,createdAt:Date.now(),creditDays:kind==='vendor'?30:0,state:'Kerala'}))return null;if(LOCAL)A.parties.set(p,{id:p,name:n,kind})}if(!p){toast('Choose a '+kind);return null}return p};
   let t=null;const base={date:v('e_date')||today(),note:v('e_note'),type};
-  if(type==='receipt'){if(!a){toast('Enter the amount');return}const p=await getParty('customer');if(!p)return;t={...base,party:p,project:v('e_proj'),mode:v('e_mode'),lines:[{a:v('e_to'),dr:a},{a:'cust:'+p,cr:a}]}}
+  if(type==='receipt'){if(!a){toast('Enter the amount');return}const p=await getParty('customer');if(!p)return;const svc=pickOn('e_rfor')==='service';t={...base,party:p,project:svc?'':v('e_proj'),svc,mode:v('e_mode'),lines:[{a:v('e_to'),dr:a},{a:'cust:'+p,cr:a}]}}
   if(type==='expense'){if(!a){toast('Enter the amount');return}const fr=pickOn('e_for');const cat=fr==='warranty'?'Warranty service':v('e_cat');if(fr==='project'&&!v('e_proj')){toast('Choose the project');return}
    t={...base,cat,for:fr,project:fr!=='office'?v('e_proj'):'',lines:[{a:'exp:'+cat,dr:a},{a:v('e_from'),cr:a}]}}
   if(type==='vbill'){const p=await getParty('vendor');if(!p)return;const bn=v('e_billno'),tx=+v('e_taxable'),g=+v('e_gst');if(!bn||!tx){toast('Bill number and amount are needed');return}
@@ -568,6 +580,12 @@ V.entry=type=>{formOpen=true;const tech=!fin();$('#title').textContent=TTYPES[ty
    if(pAll('txns').some(x=>x.type==='invoice'&&x.no===v('e_no'))){toast('Invoice number already used');return}
    const sub=lines.reduce((s,l)=>s+l.q*l.r,0),tax=lines.reduce((s,l)=>s+l.q*l.r*l.g/100,0);
    t={...base,party:p,project:v('e_proj'),no:v('e_no'),items:lines.map(l=>({d:l.d,q:+l.q,r:+l.r,g:+l.g})),taxable:r2(sub),tax:r2(tax),lines:[{a:'cust:'+p,dr:sub+tax},{a:'inc:Sales',cr:sub},{a:'gst:out',cr:tax}]}}
+  if(type==='loan'){if(!a){toast('Enter the amount');return}const act=pickOn('e_act');let bk=v('e_book');
+   if(bk==='__new'){const n=v('e_bk_n'),k=v('e_bk_k');if(!n){toast('Enter the name');return}const id=fs.collection('parties').doc().id;if(!await saveDoc('parties',id,{name:n,kind:k,createdAt:Date.now()}))return;if(LOCAL)A.parties.set(id,{id,name:n,kind:k});bk=BOOKK[k][0]+':'+id}
+   if(!bk){toast('Choose which loan, capital or asset');return}const pre=bk.split(':')[0],fr=v('e_from');
+   const ok={return:['loan'],repay:['loan','cap'],take:['loan','cap'],buy:['fa']}[act];if(!ok.includes(pre)){toast(act==='buy'?'Choose a fixed asset':'Choose a loan or capital line');return}
+   const L={return:[{a:'exp:Investor return / interest',dr:a},{a:fr,cr:a}],repay:[{a:bk,dr:a},{a:fr,cr:a}],take:[{a:fr,dr:a},{a:bk,cr:a}],buy:[{a:bk,dr:a},{a:fr,cr:a}]}[act];
+   t={...base,party:bk.split(':').slice(1).join(':'),act,cat:act==='return'?'Investor return / interest':'',lines:L}}
   if(type==='salpay'){const em=v('e_emp');if(!em||!a){toast('Choose the employee and amount');return}t={...base,emp:em,kind:pickOn('e_kind'),lines:[{a:'emp:'+em,dr:a},{a:v('e_from'),cr:a}]}}
   if(type==='issue'){const it=A.items.get(v('e_item')),q=+v('e_qty');if(!it||!q||!v('e_proj')){toast('Item, quantity and project are needed');return}if(q>(+it.qty||0)){toast('Only '+(+it.qty||0)+' in stock');return}
    const c=r2(q*(+it.cost||0));t={...base,item:it.id,qty:q,project:v('e_proj'),cat:'Material',lines:[{a:'exp:Material',dr:c||0.01},{a:'stock',cr:c||0.01}]};
@@ -598,7 +616,7 @@ function txSheet(id){const t=A.txns.get(id);if(!t)return;const locked=A.meta.loc
 /* ---------- accounts list & ledger ---------- */
 V.accounts=()=>{$('#title').textContent='Accounts';const b=balances();
  const row=([a,l])=>`<a href="#ledger=${esc(a)}" class="card" style="display:flex;justify-content:space-between;text-decoration:none;color:inherit;padding:12px"><span>${esc(l)}</span><b style="color:${(b[a]||0)<0?'var(--red)':''}">${inr(b[a]||0)}</b></a>`;
- $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts</h2><h3>Banks & office</h3>${BANKS.map(row).join('')}<h3>Cash with staff</h3>${staffCash().map(row).join('')}<h3>Group companies</h3><p class="mut small" style="margin-top:-4px">Positive: they owe Hipzone. Negative: Hipzone owes them.</p>${GROUPCOS.map(row).join('')}`};
+ $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts</h2><h3>Banks & office</h3>${BANKS.map(row).join('')}<h3>Cash with staff</h3><p class="mut small" style="margin-top:-4px">Positive: company cash they hold. Negative: they spent their own money and Hipzone owes them.</p>${staffCash().map(row).join('')}<h3>Group companies</h3><p class="mut small" style="margin-top:-4px">Positive: they owe Hipzone. Negative: Hipzone owes them.</p>${GROUPCOS.map(row).join('')}${[['loan','Loans & investors','What Hipzone still owes on each loan or investment.'],['capital','Partner capital','Money partners put in as ownership, not to be repaid.'],['asset','Fixed assets','Vehicles, tools, computers, furniture and deposits at cost.']].map(([k,h,d])=>{const r=books(k);return r.length?`<h3>${h}</h3><p class="mut small" style="margin-top:-4px">${d}</p>${r.map(([a,l,p])=>row([a,l+(+p.monthly?' · '+inr(p.monthly)+'/month':'')])).join('')}`:''}).join('')}`};
 V.ledger=a=>{$('#title').textContent='Ledger';const isBank=a.startsWith('bank:');
  const arr=pAll('txns').filter(t=>t.lines.some(l=>l.a===a)).sort((x,y)=>(x.date||'').localeCompare(y.date||'')||(x.createdAt||0)-(y.createdAt||0));
  let run=0,cl=0;const rows=arr.map(t=>{const amt=t.lines.filter(l=>l.a===a).reduce((s,l)=>s+l.dr-l.cr,0);run+=amt;const c=!!(t.cleared&&t.cleared[a.replace(':','_')]);if(c)cl+=amt;return{t,amt,run,c}}).reverse();
@@ -668,14 +686,15 @@ V.accrep=()=>{$('#title').textContent='Accounts reports';const b=balances();
  const asset=(BANKS.concat(staffCash()).reduce((s,[a])=>s+(b[a]||0),0));const recv=Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v>0).reduce((s,[,v])=>s+v,0);
  const adv=-Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v<0).reduce((s,[,v])=>s+v,0);const co=GROUPCOS.reduce((s,[a])=>s+(b[a]||0),0);
  const stock=b['stock']||0,gin=b['gst:in']||0,gout=-(b['gst:out']||0),pay=-sumPrefix('vend:'),sal=-sumPrefix('emp:');
- const totA=asset+recv+stock+gin+(co>0?co:0),totL=pay+sal+gout+adv+(co<0?-co:0);
+ const fa=sumPrefix('fa:'),loans=-sumPrefix('loan:'),cap=-sumPrefix('cap:');
+ const totA=asset+recv+stock+gin+fa+(co>0?co:0),totL=pay+sal+gout+adv+loans+(co<0?-co:0);
  const profit=-(sumPrefix('inc:')+sumPrefix('exp:'));const openEq=-(b['open']||0);
  const row=(l,v,bold)=>`<tr><td>${bold?'<b>':''}${esc(l)}${bold?'</b>':''}</td><td class="r">${bold?'<b>':''}${inr(v)}${bold?'</b>':''}</td></tr>`;
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts reports</h2>
  <h3>Profit and loss by month</h3><div class="card scroll"><table><thead><tr><th>Month</th><th class="r">Income</th><th class="r">Expenses</th><th class="r">Profit</th><th class="r">GST out</th><th class="r">GST in</th><th class="r">Net GST</th></tr></thead><tbody>${pl.map(r=>`<tr><td>${esc(r.m)}</td><td class="r">${inr(r.inc)}</td><td class="r">${inr(r.exp)}</td><td class="r"><b style="color:${r.net<0?'var(--red)':'var(--grn)'}">${inr(r.net)}</b></td><td class="r">${inr(r.go)}</td><td class="r">${inr(r.gi)}</td><td class="r">${inr(r.go-r.gi)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">No entries yet.</td></tr>'}</tbody></table></div>
  <h3>Where the money went (12 months)</h3><div class="card bars">${Object.entries(ecats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="bar" style="grid-template-columns:140px minmax(0,1fr) 90px"><span>${esc(c)}</span><i style="width:${v/em*100}%"></i><span class="r">${inr(v)}</span></div>`).join('')||'<p class="mut">No expenses yet.</p>'}</div>
- <h3>Balance sheet (today)</h3><div class="g2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"><div class="card"><table><tbody>${row('Bank and cash',asset)}${row('Customers to collect',recv)}${row('Stock',stock)}${row('GST input',gin)}${co>0?row('Group companies owe us',co):''}${row('Total assets',totA,1)}</tbody></table></div>
- <div class="card"><table><tbody>${row('Vendors to pay',pay)}${row('Salary due',sal)}${row('GST output',gout)}${row('Customer advances',adv)}${co<0?row('We owe group companies',-co):''}${row('Total liabilities',totL,1)}${row('Opening equity',openEq)}${row('Profit since opening',profit)}${row('Net worth',totA-totL,1)}</tbody></table></div></div>
+ <h3>Balance sheet (today)</h3><div class="g2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"><div class="card"><table><tbody>${row('Bank and cash',asset)}${row('Customers to collect',recv)}${row('Stock',stock)}${row('GST input',gin)}${fa?row('Fixed assets',fa):''}${co>0?row('Group companies owe us',co):''}${row('Total assets',totA,1)}</tbody></table></div>
+ <div class="card"><table><tbody>${row('Vendors to pay',pay)}${row('Salary due',sal)}${row('GST output',gout)}${row('Customer advances',adv)}${loans?row('Loans & investors',loans):''}${co<0?row('We owe group companies',-co):''}${row('Total liabilities',totL,1)}${cap?row('Partner capital',cap):''}${row('Opening equity',openEq)}${row('Profit since opening',profit)}${row('Net worth',totA-totL,1)}</tbody></table></div></div>
  <p class="mut small">Management figures from the app. GST returns and statutory accounts stay with the CA.</p>`};
 
 /* ---------- opening balances, lock, company ---------- */
@@ -689,9 +708,9 @@ V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){location.hash='mone
  $('#co_go').onclick=async()=>{await saveDoc('meta','acc',{company:{gstin:$('#co_g').value.trim(),address:$('#co_a').value.trim(),bank:$('#co_b').value.trim()}});toast('Saved')};
  $('#ob_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(!window.XLSX){toast('Excel reader did not load. Check internet and reload.');return}
   try{const wb=XLSX.read(await file.arrayBuffer());const sh=n=>{const s=wb.Sheets[n];return s?XLSX.utils.sheet_to_json(s,{range:2,defval:''}):[]};
-   const data={acc:sh('Bank & Cash'),cust:sh('Customers'),vend:sh('Vendors'),inv:sh('Inventory'),sal:sh('Salary due'),co:sh('Group companies')};
+   const data={acc:sh('Bank & Cash'),cust:sh('Customers'),vend:sh('Vendors'),inv:sh('Inventory'),sal:sh('Salary due'),co:sh('Group companies'),bk:sh('Assets & loans')};
    const clean=a=>a.filter(r=>Object.values(r).some(v=>String(v).trim()!==''));Object.keys(data).forEach(k=>data[k]=clean(data[k]));A._ob=data;
-   $('#ob_prev').innerHTML=`<p>${data.acc.length} bank/cash rows · ${data.cust.length} customer projects · ${data.vend.length} vendors · ${data.inv.length} items · ${data.sal.length} salary rows · ${data.co.length} group company rows</p><button class="pri" id="ob_go" style="width:100%">Load opening balances</button><p id="ob_msg" class="mut"></p>`;
+   $('#ob_prev').innerHTML=`<p>${data.acc.length} bank/cash rows · ${data.cust.length} customer projects · ${data.vend.length} vendors · ${data.inv.length} items · ${data.sal.length} salary rows · ${data.co.length} group company rows · ${data.bk.length} asset / loan rows</p><button class="pri" id="ob_go" style="width:100%">Load opening balances</button><p id="ob_msg" class="mut"></p>`;
    $('#ob_go').onclick=()=>loadOpening()}catch(err){toast('Could not read the file: '+err.message)}}};
 async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg=$('#ob_msg');$('#ob_go').disabled=true;let n=0;const num=v=>+String(v).replace(/[^0-9.\-]/g,'')||0;
  const userBy=name=>[...S.users.entries()].find(([e,u])=>(u.name||'').toLowerCase()===String(name).trim().toLowerCase()||e===String(name).trim().toLowerCase());
@@ -714,6 +733,10 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
   if(num(r['Monthly salary (₹)']))await saveDoc('users',u[0],{salary:num(r['Monthly salary (₹)'])});const v=num(r['Salary still due (₹)']);if(v)await P({emp:u[0],lines:[{a:'open',dr:v},{a:'emp:'+u[0],cr:v}]})}
  for(const r of d.co){const nm=String(r['Company']).toLowerCase(),v=num(r['Balance (₹)']);const a=nm.includes('strive')?'co:strive':nm.includes('aqua')?'co:aqua':'';if(!a||!v)continue;
   await P({lines:[{a,dr:v>0?v:0,cr:v<0?-v:0},{a:'open',dr:v<0?-v:0,cr:v>0?v:0}]})}
+ for(const r of d.bk||[]){const ty=String(r['Type']).toLowerCase(),nm=String(r['Name']).trim(),v=num(r['Amount (₹)']);if(!nm||!v)continue;
+  const k=ty.startsWith('asset')||ty.startsWith('fixed')?'asset':ty.startsWith('cap')||ty.startsWith('partner')?'capital':ty.startsWith('loan')||ty.startsWith('invest')?'loan':'';if(!k){msg.textContent='Skipped unknown type: '+r['Type'];continue}
+  let id=pAll('parties').find(x=>x.kind===k&&x.name.toLowerCase()===nm.toLowerCase())?.id;if(!id){id=fs.collection('parties').doc().id;await saveDoc('parties',id,{name:nm,kind:k,monthly:num(r['Monthly payment (₹)']),note:String(r['Notes']||''),createdAt:Date.now()});if(LOCAL)A.parties.set(id,{id,name:nm,kind:k,monthly:num(r['Monthly payment (₹)'])})}
+  const a=BOOKK[k][0]+':'+id;await P({party:id,lines:k==='asset'?[{a,dr:v},{a:'open',cr:v}]:[{a:'open',dr:v},{a,cr:v}]})}
  A._obMsg=`Done: ${n} opening entries loaded.`;A._ob=null;toast('Opening balances loaded');formOpen=false;V.accset()}
 
 /* ================= quick log sheet ================= */
