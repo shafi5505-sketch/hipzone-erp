@@ -68,6 +68,13 @@ service cloud.firestore {
       allow delete: if fin() || seesAll() || (isStaff() && resource.data.by == myEmail());
       allow update: if fin() || seesAll();
     }
+    // Attendance: each person writes their own punch; managers and accounts see all
+    match /punches/{id} {
+      allow read: if fin() || seesAll() || (internal() && resource.data.email == myEmail());
+      allow create: if internal() && request.resource.data.email == myEmail() && id == myEmail() + '_' + request.resource.data.date;
+      allow update: if fin() || (internal() && resource.data.email == myEmail() && request.resource.data.email == myEmail());
+      allow delete: if isAdmin();
+    }
     match /pos/{id} {
       allow read: if internal();
       allow write: if fin() || seesAll();
@@ -77,7 +84,7 @@ service cloud.firestore {
     match /{collection}/{docId} {
       allow read, write: if isStaff()
         && me().role != 'external'
-        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos']);
+        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches']);
     }
   }
 }
