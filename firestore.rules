@@ -11,6 +11,7 @@ service cloud.firestore {
     function isAdmin() { return isStaff() && me().role == 'admin'; }
     function seesAll() { return isStaff() && me().role in ['admin', 'manager']; }
     // Accounts access: admins, plus anyone ticked "Accounts access" in Team
+    function internal() { return isStaff() && me().role != 'external'; }
     function fin() { return isStaff() && (me().role == 'admin' || me().get('acc', false) == true); }
 
     match /users/{email} {
@@ -28,22 +29,22 @@ service cloud.firestore {
     // Accounts entries: finance sees all; others see only entries that involve them
     match /txns/{id} {
       allow read: if fin() || (isStaff() && myEmail() in resource.data.who);
-      allow create: if fin() || (isStaff() && request.resource.data.by == myEmail()
+      allow create: if fin() || (internal() && request.resource.data.by == myEmail()
                       && request.resource.data.type in ['receipt', 'expense', 'transfer']);
       allow update, delete: if fin();
     }
 
     match /parties/{id} {
-      allow read: if isStaff();
-      allow create: if isStaff();
+      allow read: if internal();
+      allow create: if internal();
       allow update, delete: if fin();
     }
     match /projects/{id} {
-      allow read: if isStaff();
+      allow read: if internal() || (isStaff() && myEmail() in resource.data.get('team', []));
       allow write: if fin() || seesAll();
     }
     match /items/{id} {
-      allow read: if isStaff();
+      allow read: if internal();
       allow write: if fin();
     }
     match /meta/{id} {
@@ -51,10 +52,30 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Field work: visits, inspections and meetings
+    match /visits/{id} {
+      allow read: if internal() || (isStaff() && myEmail() in resource.data.get('who', []));
+      allow create: if fin() || seesAll();
+      allow update: if fin() || seesAll() || (isStaff() && myEmail() in resource.data.get('who', []));
+      allow delete: if fin() || seesAll();
+    }
+    // Project documents (drawings, quotations, photos)
+    match /docs/{id} {
+      allow read: if internal() || (isStaff() && myEmail() in resource.data.get('team', []));
+      allow create: if internal() || (isStaff() && myEmail() in request.resource.data.get('team', []) && request.resource.data.by == myEmail());
+      allow delete: if fin() || seesAll() || (isStaff() && resource.data.by == myEmail());
+      allow update: if fin() || seesAll();
+    }
+    match /pos/{id} {
+      allow read: if internal();
+      allow write: if fin() || seesAll();
+    }
+
     // Later modules
     match /{collection}/{docId} {
       allow read, write: if isStaff()
-        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta']);
+        && me().role != 'external'
+        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos']);
     }
   }
 }

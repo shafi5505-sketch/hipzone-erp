@@ -28,8 +28,8 @@ header{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;paddin
 header img{height:30px}header h1{font-size:17px;margin:0;flex:1;font-weight:700}
 header button{background:transparent;color:#fff;min-height:40px;padding:6px 10px}
 main{max-width:760px;margin:0 auto;padding:14px 14px calc(90px + var(--safe))}
-nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:var(--safe)}
-nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 9px;text-decoration:none;color:var(--mut);font-size:12px;font-weight:600}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(var(--tabs,6),1fr);padding-bottom:var(--safe)}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 9px;text-decoration:none;color:var(--mut);font-size:11px;font-weight:600}
 nav.tabs a svg{width:22px;height:22px}
 nav.tabs a.on{color:var(--navy)}nav.tabs a.on svg{color:var(--gold)}
 nav.tabs a.add span.plus{display:grid;place-items:center;width:46px;height:46px;margin-top:-20px;border-radius:50%;background:var(--gold);color:var(--navy);box-shadow:0 4px 12px rgba(14,26,51,.25)}
@@ -115,6 +115,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
  <a href="#today" data-r="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Today</a>
  <a href="#leads" data-r="leads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h5M17 7h5M19 15h3"/></svg>Leads</a>
  <a href="#add" data-r="add" class="add"><span class="plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 5v14M5 12h14"/></svg></span>Add</a>
+ <a href="#projects" data-r="projects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Projects</a>
  <a href="#money" data-r="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 6V4h12v2"/></svg>Money</a>
  <a href="#more" data-r="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>More</a>
 </nav>
@@ -138,6 +139,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -171,7 +173,7 @@ const SERVICES=['Gate automation','CCTV','Light automation','Video door phone','
 const DISTRICTS=['Kozhikode','Malappuram','Kannur','Wayanad','Kasaragod','Thrissur','Palakkad','Ernakulam','Kottayam','Alappuzha','Idukki','Pathanamthitta','Kollam','Thiruvananthapuram','Outside Kerala'];
 const PROPERTY=['Ongoing construction','Existing home','Renovation','Commercial'];
 const LOST=['Price too high','Went with another team','Follow-up too late','Project postponed','No response after 3 attempts','Only an enquiry','Budget mismatch','Other'];
-const ROLES={admin:'Admin',manager:'Manager (sees all leads)',sales:'Sales',technician:'Technician'};
+const ROLES={admin:'Admin',manager:'Manager (sees all leads)',sales:'Sales',technician:'Technician',external:'External partner (sees only assigned work)'};
 const RESULTS=[
  {k:'No answer',days:1,type:'call'},{k:'Busy / switched off',days:1,type:'call'},
  {k:'WhatsApp sent',days:2,type:'call'},{k:'Talked',days:3,type:'call'},
@@ -212,7 +214,7 @@ function subUsers(){fs.collection('users').onSnapshot(sn=>{S.users=new Map(sn.do
   if(!me){showBlocked();return}
   const roleChanged=S.me?.role!==me.role,accChanged=!!S.me?.acc!==!!me.acc||!S.me;S.me=me;
   if(roleChanged)subLeads();if(roleChanged||accChanged)subAcc();schedule()},err=>{showBlocked(err)})}
-function subLeads(){if(S.unsubLeads)S.unsubLeads();S.leadsReady=false;
+function subLeads(){if(S.unsubLeads)S.unsubLeads();S.leadsReady=false;if(S.me?.role==='external'){S.leads=new Map();S.leadsReady=true;return}
  const q=isMgr()?fs.collection('leads'):fs.collection('leads').where('owner','==',S.email);
  S.unsubLeads=q.onSnapshot(sn=>{S.leads=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}]));S.leadsReady=true;schedule()},err=>{banner('Could not load leads: '+(err.message||err))})}
 function showBlocked(err){$('#view').innerHTML=`<div class="card"><h2>Not on the staff list</h2><p>${esc(S.email)} is signed in, but an admin has not added this email under More → Team yet.</p><p class="mut small">${esc(err?.code||'')}</p><button class="ghost" id="so">Sign out</button></div>`;$('#so').onclick=()=>auth&&auth.signOut()}
@@ -223,17 +225,18 @@ const route=()=>{const h=location.hash.slice(1)||'today';return h};
 let raf=0;function schedule(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;render(false)})}
 let formOpen=false;
 function render(force){const r=route();
- const MON=['money','entry=','accounts','ledger=','projects','project=','parties=','items','payroll','accrep','accset'];document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.r==='money'?MON.some(m=>r.startsWith(m)):(r.startsWith(a.dataset.r)||(r.startsWith('lead=')&&a.dataset.r==='leads'))));
+ const MON=['money','entry=','accounts','ledger=','parties=','party=','items','payroll','accrep','accset'];document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.r==='money'?MON.some(m=>r.startsWith(m)):a.dataset.r==='projects'?(r==='projects'||r.startsWith('project=')):(r.startsWith(a.dataset.r)||(r.startsWith('lead=')&&a.dataset.r==='leads'))));
  if(!S.me)return;
+ const role=S.me.role,hide={leads:['technician','external'].includes(role),add:['technician','external'].includes(role),money:role==='external'};let nt=0;document.querySelectorAll('#tabs a').forEach(a=>{const h=!!hide[a.dataset.r];a.style.display=h?'none':'';if(!h)nt++});$('#tabs').style.setProperty('--tabs',nt);
  if(!force&&formOpen)return;
  if(!force&&document.activeElement&&document.activeElement.id==='q'){const el=$('#list');if(el)el.innerHTML=leadsList();return}
  const y=scrollY;
  formOpen=false;
- if(r==='today'&&S.me.role==='technician')V.money();else if(r==='today')V.today();else if(r==='leads')V.leads();else if(r==='add')V.form(null);
+ if(r==='today'&&['technician','external'].includes(S.me.role))V.myday();else if(r==='today')V.today();else if(r==='leads')V.leads();else if(r==='add')V.form(null);
  else if(r.startsWith('edit='))V.form(r.slice(5));else if(r.startsWith('lead='))V.lead(r.slice(5));
  else if(r==='reports')V.reports();else if(r==='more')V.more();else if(r==='money')V.money();else if(r.startsWith('entry='))V.entry(r.slice(6));else if(r==='accounts')V.accounts();else if(r.startsWith('ledger='))V.ledger(decodeURIComponent(r.slice(7)));else if(r==='projects')V.projects();else if(r.startsWith('project='))V.project(r.slice(8));else if(r.startsWith('parties='))V.parties(r.slice(8));else if(r.startsWith('party='))V.party(r.slice(6));else if(r==='items')V.items();else if(r==='payroll')V.payroll();else if(r==='accrep')V.accrep();else if(r==='accset')V.accset();else if(r==='team')V.team();else if(r==='import')V.imp();else V.today();
  if(!force)scrollTo(0,y)}
-addEventListener('hashchange',()=>{closeSheet();render(true);scrollTo(0,0)});
+addEventListener('hashchange',()=>{closeSheet();if(!route().startsWith('entry='))S.prefill=null;render(true);scrollTo(0,0)});
 $('#refresh').onclick=()=>{render(true);toast('Up to date')};
 
 /* ================= components ================= */
@@ -260,7 +263,10 @@ V.today=()=>{$('#title').textContent='Today';
  const unas=isMgr()?all().filter(l=>isOpen(l)&&!l.owner):[];
  const teamOver=isMgr()?scope.filter(l=>l.owner&&l.owner!==S.email&&l.next&&l.next<t).length:0;
  const sec=(title,arr,cls,limit=50)=>arr.length?`<h3>${title} <span class="count ${cls||''}">${arr.length}</span></h3>${arr.slice(0,limit).map(card).join('')}${arr.length>limit?`<p class="mut small">Showing ${limit} of ${arr.length}. Open Leads to see all.</p>`:''}`:'';
+ const sb=scheduleBlock(isMgr()),stk=isMgr()?pAll('projects').filter(stuck).length:0;
  $('#view').innerHTML=`<h2>Hello ${esc((S.me.name||'').split(' ')[0]||'')}</h2>
+ ${stk?`<a class="card" href="#projects" data-pfgo="Stuck" style="display:block;text-decoration:none;color:inherit;background:var(--ambbg);border-color:#f0d9a0"><b>${stk} active projects have no next step scheduled</b><div class="mut small">Open them and schedule the next visit, inspection or meeting.</div></a>`:''}
+ ${sb.html}
  <div class="kpis"><a class="kpi red" href="#leads" data-quick="over"><b>${over.length}</b><span>Overdue</span></a><a class="kpi" href="#leads" data-quick="today"><b>${dueT.length}</b><span>Due today</span></a><a class="kpi" href="#leads" data-quick="week"><b>${week.length}</b><span>Next 7 days</span></a></div>
  ${isMgr()&&(unas.length||teamOver)?`<div class="card" style="background:var(--ambbg);border-color:#f0d9a0"><b>${unas.length} unassigned leads</b>${teamOver?` · ${teamOver} overdue across the team`:''}<div class="mut small">Unassigned leads are at the bottom of this page. Team view is in Reports.</div></div>`:''}
  ${sec('Overdue',over,'red')}${sec('Due today',dueT,'gold')}${sec('No follow-up date',none,'red',20)}${sec('Next 7 days',week,'',20)}
@@ -312,7 +318,7 @@ V.lead=id=>{const l=S.leads.get(id);$('#title').textContent='Lead';
  ${l.stage==='Lost'?`<dt>Lost reason</dt><dd>${esc(l.lostReason||'—')}</dd>`:''}
  ${l.date?`<dt>Lead date</dt><dd>${esc(fdate(l.date))}</dd>`:''}
  </dl>${l.details?`<p style="margin:10px 0 0;white-space:pre-wrap" class="small">${esc(l.details)}</p>`:''}
- <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><a class="ghost" style="display:inline-flex;align-items:center;padding:10px 14px;border-radius:10px;text-decoration:none;font-weight:600" href="#edit=${esc(l.id)}">Edit details</a><button class="ghost" data-handover="${esc(l.id)}">${l.owner?'Hand over':'Assign'}</button>${(l.stage==='Won'||l.stage==='Lost')?`<button class="ghost" data-reopen="${esc(l.id)}">Reopen</button>`:''}${l.stage==='Won'&&fin()&&!pAll('projects').some(p=>p.lead===l.id)?`<button class="pri" data-mkproj="${esc(l.id)}">Create project</button>`:''}</div></div>
+ <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><a class="ghost" style="display:inline-flex;align-items:center;padding:10px 14px;border-radius:10px;text-decoration:none;font-weight:600" href="#edit=${esc(l.id)}">Edit details</a><button class="ghost" data-handover="${esc(l.id)}">${l.owner?'Hand over':'Assign'}</button>${(l.stage==='Won'||l.stage==='Lost')?`<button class="ghost" data-reopen="${esc(l.id)}">Reopen</button>`:''}${l.stage==='Won'&&canPM()&&!pAll('projects').some(p=>p.lead===l.id)?`<button class="pri" data-mkproj="${esc(l.id)}">Create project</button>`:''}</div></div>
  <h3>Timeline</h3><div class="card"><ul class="tl">${log.map(e=>`<li class="${esc(e.type)}"><div class="when">${esc(fwhen(e.t))}${e.by?' · '+esc(uname(e.by)):''}</div><div class="what">${esc(logText(e))}</div></li>`).join('')||'<li>No activity yet.</li>'}</ul></div>`};
 
 V.form=id=>{const l=id?S.leads.get(id):null;formOpen=true;$('#title').textContent=l?'Edit lead':'New lead';
@@ -459,8 +465,9 @@ const sumPrefix=(p,sign=1)=>Object.entries(balances()).filter(([a])=>a.startsWit
 const r2=n=>Math.round((+n||0)*100)/100;
 const projName=id=>{const p=A.projects.get(id);return p?(p.code?p.code+' · ':'')+p.name:''};
 
-function subAcc(){A.subs.forEach(u=>u&&u());A.subs=[];A.ready=false;
- const on=(c,fn)=>A.subs.push(fs.collection(c).onSnapshot(sn=>{fn(sn);A.ver++;schedule()},err=>banner('Could not load '+c+': '+(err.message||err))));
+function subAcc(){A.subs.forEach(u=>u&&u());A.subs=[];A.ready=false;subWork();
+ const on=(c,fn,q)=>A.subs.push((q||fs.collection(c)).onSnapshot(sn=>{fn(sn);A.ver++;schedule()},err=>banner('Could not load '+c+': '+(err.message||err))));
+ if(S.me?.role==='external'){on('projects',sn=>A.projects=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}])),fs.collection('projects').where('team','array-contains',S.email));on('meta',sn=>{const d=sn.docs.find(x=>x.id==='acc');A.meta=d?d.data():{}});A.ready=true;return}
  on('parties',sn=>A.parties=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}])));
  on('projects',sn=>A.projects=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}])));
  on('items',sn=>A.items=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}])));
@@ -554,6 +561,7 @@ V.entry=type=>{formOpen=true;const tech=!fin();$('#title').textContent=TTYPES[ty
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>${esc(TTYPES[type])}</h2><form id="eform" class="card" novalidate>${body}<button class="pri" type="submit" style="width:100%;min-height:52px;font-size:16px">Save</button></form>`;
  const f=$('#eform');
  if(type==='invoice')drawInv();
+ const pre=S.prefill;if(pre){if(pre.project&&$('#e_proj'))$('#e_proj').value=pre.project;if(pre.item&&$('#e_item'))$('#e_item').value=pre.item;if(pre.qty&&$('#e_qty'))$('#e_qty').value=pre.qty;if(pre.visit){const vv=W.visits.get(pre.visit);f.insertAdjacentHTML('afterbegin',`<p class="card small" style="background:var(--bg)">For visit: <b>${esc(fdate(vv?.date))} · ${esc(vv?.purpose||'')} · ${esc(vv?.pname||'')}</b></p>`);const c=$('#e_cat');if(c)c.value='Travel / fuel'}}
  const pickOn=id=>f.querySelector(`#${id} .on`)?.dataset.v;
  f.addEventListener('click',e=>{const b=e.target.closest('.pick button');if(b){b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
    const w=$('#e_projw');if(w&&(b.parentElement.id==='e_for'||b.parentElement.id==='e_dest'))w.style.display=['project','warranty','paidsvc'].includes(b.dataset.v)?'':'none';
@@ -571,7 +579,7 @@ V.entry=type=>{formOpen=true;const tech=!fin();$('#title').textContent=TTYPES[ty
   if(type==='receipt'){if(!a){toast('Enter the amount');return}const p=await getParty('customer');if(!p)return;const svc=pickOn('e_rfor')==='service';t={...base,party:p,project:v('e_proj'),svc,mode:v('e_mode'),lines:[{a:v('e_to'),dr:a},{a:'cust:'+p,cr:a}]}}
   if(type==='expense'){if(!a){toast('Enter the amount');return}const fr=pickOn('e_for');const cat=fr==='warranty'?'Warranty service':v('e_cat');if(fr==='project'&&!v('e_proj')){toast('Choose the project');return}
    let party='';if(fr==='warranty'||fr==='paidsvc'){party=await getParty('customer');if(!party)return}const proj=fr!=='office'?v('e_proj'):'';if(party&&proj&&A.projects.get(proj)?.cust&&A.projects.get(proj).cust!==party){toast('That project belongs to another customer');return}if(!party&&proj)party=A.projects.get(proj)?.cust||'';
-   t={...base,cat,for:fr,party,project:proj,lines:[{a:'exp:'+cat,dr:a},{a:v('e_from'),cr:a}]}}
+   t={...base,cat,for:fr,party,project:proj,visit:S.prefill?.visit||'',lines:[{a:'exp:'+cat,dr:a},{a:v('e_from'),cr:a}]}}
   if(type==='vbill'){const p=await getParty('vendor');if(!p)return;const bn=v('e_billno'),tx=+v('e_taxable'),g=+v('e_gst');if(!bn||!tx){toast('Bill number and amount are needed');return}
    if(pAll('txns').some(x=>x.type==='vbill'&&x.party===p&&String(x.billNo).toLowerCase()===bn.toLowerCase())){toast('This bill number is already entered for this vendor');return}
    const dest=pickOn('e_dest');if(dest==='project'&&!v('e_proj')){toast('Choose the project');return}const tax=r2(tx*g/100),cd=+A.parties.get(p)?.creditDays||30;
@@ -591,8 +599,8 @@ V.entry=type=>{formOpen=true;const tech=!fin();$('#title').textContent=TTYPES[ty
   if(type==='salpay'){const em=v('e_emp');if(!em||!a){toast('Choose the employee and amount');return}t={...base,emp:em,kind:pickOn('e_kind'),lines:[{a:'emp:'+em,dr:a},{a:v('e_from'),cr:a}]}}
   if(type==='issue'){const it=A.items.get(v('e_item')),q=+v('e_qty');if(!it||!q||!v('e_proj')){toast('Item, quantity and project are needed');return}if(q>(+it.qty||0)){toast('Only '+(+it.qty||0)+' in stock');return}
    const c=r2(q*(+it.cost||0));t={...base,item:it.id,qty:q,project:v('e_proj'),cat:'Material',lines:[{a:'exp:Material',dr:c||0.01},{a:'stock',cr:c||0.01}]};
-   const id=await post(t);if(id){await saveDoc('items',it.id,{qty:(+it.qty||0)-q});formOpen=false;history.back()}return}
-  const id=await post(t);if(id){formOpen=false;if(type==='invoice')downloadInvoice({...t,id});history.length>1?history.back():location.hash='money'}})};
+   const id=await post(t);if(id){S.prefill=null;await saveDoc('items',it.id,{qty:(+it.qty||0)-q});formOpen=false;history.back()}return}
+  const id=await post(t);if(id){S.prefill=null;formOpen=false;if(type==='invoice')downloadInvoice({...t,id});history.length>1?history.back():location.hash='money'}})};
 function invTotHtml(){const sub=invLines.reduce((s,l)=>s+(+l.q||0)*(+l.r||0),0),tax=invLines.reduce((s,l)=>s+(+l.q||0)*(+l.r||0)*(+l.g||0)/100,0);return `Taxable ${inr(sub)} · GST ${inr(tax)} · <b>Total ${inr(sub+tax)}</b>`}
 function drawInv(){$('#e_lines').innerHTML=`<div class="f">Items</div>${invLines.map((l,i)=>`<div class="card" style="padding:8px;background:var(--bg)"><input data-li="${i}" data-k="d" value="${esc(l.d)}" placeholder="Description" style="margin-bottom:6px"><div style="display:grid;grid-template-columns:1fr 1.4fr 1fr auto;gap:6px"><input data-li="${i}" data-k="q" type="number" step="any" value="${esc(l.q)}" placeholder="Qty"><input data-li="${i}" data-k="r" type="number" step="any" value="${esc(l.r)}" placeholder="Rate"><input data-li="${i}" data-k="g" type="number" step="any" value="${esc(l.g)}" placeholder="GST%"><button type="button" class="danger" data-rm="${i}" aria-label="Remove item">✕</button></div></div>`).join('')}<button type="button" class="ghost" data-addline="1" style="margin-bottom:8px">+ Add item</button><p id="e_invtot" class="mut">${invTotHtml()}</p>`}
 function downloadInvoice(t){const p=A.parties.get(t.party)||{},inter=p.state&&p.state!=='Kerala',co=A.meta.company||{};
@@ -630,26 +638,6 @@ V.ledger=a=>{$('#title').textContent='Ledger';const isBank=a.startsWith('bank:')
  const st=$('#stmt');if(st)st.oninput=()=>{A._stmt=A._stmt||{};A._stmt[a]=st.value===''?'':+st.value;const k=$('#view .kpi:nth-child(3) b');if(k)k.textContent=st.value===''?'—':inr(+st.value-cl)}};
 
 /* ---------- projects ---------- */
-V.projects=()=>{$('#title').textContent='Projects';const arr=pAll('projects').sort((a,b)=>(b.code||'').localeCompare(a.code||''));
- $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Projects</h2>${fin()?'<button class="pri" id="newproj" style="margin-bottom:10px">+ New project</button>':''}
- ${arr.map(p=>{const f=projFig(p.id);return `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#project=${esc(p.id)}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(projName(p.id))}</b>${chip(p.status||'Ongoing',p.status==='Completed'?'s-Won':'')}</div><div class="small mut">${esc(A.parties.get(p.cust)?.name||'')}</div><div class="small" style="margin-top:4px">Value ${inr(f.value)} · Received ${inr(f.rec)} · Cost ${inr(f.cost)} · <b>Margin ${inr(f.margin)}</b></div></a>`}).join('')||'<div class="card empty">No projects yet. Create one from a Won lead, or with the button above.</div>'}`;
- const np=$('#newproj');if(np)np.onclick=()=>projSheet()};
-function projSheet(prefill={}){openSheet(`<h3>New project</h3><label class="f">Customer name *<input id="pj_c" value="${esc(prefill.name||'')}"></label><label class="f">Phone<input id="pj_p" type="tel" value="${esc(prefill.phone||'')}"></label><label class="f">Project name *<input id="pj_n" value="${esc(prefill.title||'')}"></label><label class="f">Order value (₹, before GST)<input id="pj_v" type="number" value="${esc(prefill.est||'')}"></label><button class="pri" id="pj_go" style="width:100%">Create</button>`);
- $('#pj_go').onclick=async()=>{const n=$('#pj_n').value.trim(),c=$('#pj_c').value.trim();if(!n||!c){toast('Customer and project name needed');return}
-  const ph=digits($('#pj_p').value);let cust=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||(prefill.leadId&&x.leadId===prefill.leadId)))?.id;
-  if(!cust){cust=fs.collection('parties').doc().id;await saveDoc('parties',cust,{name:c,phone:ph,kind:'customer',state:'Kerala',leadId:prefill.leadId||'',createdAt:Date.now()})}
-  const id=fs.collection('projects').doc().id;await saveDoc('projects',id,{code:nextProj(),name:n,cust,value:+$('#pj_v').value||0,status:'Ongoing',start:today(),lead:prefill.leadId||'',by:S.email,createdAt:Date.now()});
-  closeSheet();toast('Project created');location.hash='project='+id}}
-V.project=id=>{const p=A.projects.get(id);$('#title').textContent='Project';if(!p){$('#view').innerHTML='<button class="back" data-back>‹ Back</button><div class="card empty">Loading…</div>';return}
- const f=projFig(id),arr=pAll('txns').filter(t=>t.project===id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
- const cats={};for(const t of arr)for(const l of t.lines)if(l.a.startsWith('exp:'))cats[l.a.slice(4)]=(cats[l.a.slice(4)]||0)+l.dr-l.cr;
- $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="hero"><h2>${esc(projName(id))}</h2><div class="mut">${esc(A.parties.get(p.cust)?.name||'')} · ${esc(p.status||'Ongoing')}</div></div>
- <div class="kpis"><div class="kpi"><b style="font-size:19px">${inr(f.value)}</b><span>Order value</span></div><div class="kpi"><b style="font-size:19px">${inr(f.rec)}</b><span>Received</span></div><div class="kpi ${f.margin<0?'red':''}"><b style="font-size:19px">${inr(f.margin)}</b><span>Margin so far</span></div></div>
- <div class="card"><dl><dt>Invoiced</dt><dd>${inr(f.inv)}</dd><dt>Still to collect</dt><dd>${inr(Math.max(0,(f.inv||f.value)-f.rec))}</dd>${Object.entries(cats).map(([c,v])=>`<dt>${esc(c)}</dt><dd>${inr(v)}</dd>`).join('')}<dt><b>Total cost</b></dt><dd>${inr(f.cost)}</dd></dl>
- ${fin()?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><select id="pj_st" style="width:auto">${['Ongoing','Completed','On hold','Cancelled'].map(s=>`<option${s===(p.status||'Ongoing')?' selected':''}>${s}</option>`).join('')}</select><input id="pj_val" type="number" value="${esc(p.value||'')}" placeholder="Order value" style="width:150px"><button class="ghost" id="pj_save">Save</button></div>`:''}</div>
- <h3>Entries</h3>${txList(arr)}`;
- const sv=$('#pj_save');if(sv)sv.onclick=async()=>{await saveDoc('projects',id,{status:$('#pj_st').value,value:+$('#pj_val').value||0,...($('#pj_st').value==='Completed'&&!p.handover?{handover:today()}:{})});toast('Saved')}};
-
 /* ---------- customer page ---------- */
 function custFig(cid){const pj=new Set(pAll('projects').filter(p=>p.cust===cid).map(p=>p.id));let inv=0,rec=0,cost=0,svcInc=0,warr=0,travel=0;
  const arr=pAll('txns').filter(t=>t.party===cid||(t.project&&pj.has(t.project)));
@@ -722,8 +710,10 @@ V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){location.hash='mone
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts setup</h2>
  <div class="card"><b>Opening balances</b><p class="mut small" style="margin:4px 0 8px">Fill the Hipzone opening balance Excel file, then upload it here. ${op.length?`<b style="color:var(--amb)">${op.length} opening entries already exist. Delete them from the ledgers before loading again.</b>`:''}</p>
  <label class="f">Go-live date (balances as on this day)<input id="ob_date" type="date" value="${esc(today())}"></label><input type="file" id="ob_file" accept=".xlsx"><div id="ob_prev"></div>${A._obMsg?`<p style="color:var(--grn);font-weight:700" id="ob_done">${esc(A._obMsg)}</p>`:''}</div>
+ <div class="card"><b>File uploads</b><p class="mut small" style="margin:4px 0 8px">Switch on after Firebase Storage is set up (Blaze plan). Until then, documents are saved as links.</p><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="st_on" ${A.meta.storageOn?'checked':''} style="width:22px;min-height:22px">Allow photo and file uploads</label></div>
  <div class="card"><b>Lock month</b><p class="mut small" style="margin:4px 0 8px">Entries on or before this date cannot be added or deleted. Lock a month after Rubeena reconciles both banks.</p><div style="display:flex;gap:8px"><input id="lk" type="date" value="${esc(A.meta.lockDate||'')}"><button class="ghost" id="lk_go">Save</button></div></div>
  <div class="card"><b>Invoice details</b><label class="f">Company GSTIN<input id="co_g" value="${esc(co.gstin||'')}"></label><label class="f">Address<input id="co_a" value="${esc(co.address||'Hilite Business Park, Calicut, Kerala')}"></label><label class="f">Bank details for invoices<textarea id="co_b">${esc(co.bank||'')}</textarea></label><button class="ghost" id="co_go">Save</button></div>`;
+ $('#st_on').onchange=async e=>{await saveDoc('meta','acc',{storageOn:e.target.checked});if(LOCAL)A.meta.storageOn=e.target.checked;toast('Saved')};
  $('#lk_go').onclick=async()=>{await saveDoc('meta','acc',{lockDate:$('#lk').value});toast('Saved')};
  $('#co_go').onclick=async()=>{await saveDoc('meta','acc',{company:{gstin:$('#co_g').value.trim(),address:$('#co_a').value.trim(),bank:$('#co_b').value.trim()}});toast('Saved')};
  $('#ob_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(!window.XLSX){toast('Excel reader did not load. Check internet and reload.');return}
@@ -758,6 +748,203 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
   let id=pAll('parties').find(x=>x.kind===k&&x.name.toLowerCase()===nm.toLowerCase())?.id;if(!id){id=fs.collection('parties').doc().id;await saveDoc('parties',id,{name:nm,kind:k,monthly:num(r['Monthly payment (₹)']),note:String(r['Notes']||''),createdAt:Date.now()});if(LOCAL)A.parties.set(id,{id,name:nm,kind:k,monthly:num(r['Monthly payment (₹)'])})}
   const a=BOOKK[k][0]+':'+id;await P({party:id,lines:k==='asset'?[{a,dr:v},{a:'open',cr:v}]:[{a:'open',dr:v},{a,cr:v}]})}
  A._obMsg=`Done: ${n} opening entries loaded.`;A._ob=null;toast('Opening balances loaded');formOpen=false;V.accset()}
+
+/* ================= PROJECTS & FIELD WORK ================= */
+const PSTAGES={project:['Consultation','Drawing','Site inspections','Material','Installation','Testing & handover','Warranty','Closed'],quick:['Material','Installation','Testing & handover','Warranty','Closed']};
+const PTYPE={project:'Full project',quick:'Quick job'};
+const VKINDS={visit:'Site visit',inspection:'Inspection',meeting:'Meeting'};
+const VPURPOSE=['Consultation','Site survey','Drawing discussion','Piping / conduit check','Wiring check','Monthly inspection','Material delivery','Installation','Testing & programming','Handover & training','Service / complaint','Other'];
+const DOCKINDS=['Drawing','Quotation','Site photo','Bill / invoice','Other'];
+const isExt=()=>S.me?.role==='external';
+const canPM=()=>!isExt()&&(fin()||isMgr());
+const W={visits:new Map(),docs:new Map(),pos:new Map(),subs:[]};
+let STORE=null;const upOn=()=>!!(STORE&&A.meta.storageOn);
+function subWork(){W.subs.forEach(u=>u&&u());W.subs=[];
+ const on=(q,k)=>W.subs.push(q.onSnapshot(sn=>{W[k]=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}]));A.ver++;schedule()},err=>banner('Could not load '+k+': '+(err.message||err))));
+ if(isExt()){on(fs.collection('visits').where('who','array-contains',S.email),'visits');on(fs.collection('docs').where('team','array-contains',S.email),'docs')}
+ else{on(fs.collection('visits'),'visits');on(fs.collection('docs'),'docs');on(fs.collection('pos'),'pos')}}
+const custOf=p=>{const c=A.parties.get(p?.cust);return c?{name:c.name,phone:c.phone||''}:{name:p?.custName||'',phone:p?.custPhone||''}};
+const pType=p=>p.type==='project'?'project':'quick';
+const pStage=p=>p.stage||PSTAGES[pType(p)][0];
+const pActive=p=>p.status!=='Cancelled'&&!['Warranty','Closed'].includes(pStage(p));
+const stageDays=p=>daysBetween(p.stageAt||p.start||today(),today());
+const pVisits=id=>[...W.visits.values()].filter(v=>v.project===id&&v.status!=='cancelled').sort((a,b)=>((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
+const nextVisit=id=>pVisits(id).find(v=>v.status==='planned');
+const visitCost=vid=>pAll('txns').filter(t=>t.visit===vid).reduce((s,t)=>s+t.lines.filter(l=>l.a.startsWith('exp:')).reduce((x,l)=>x+l.dr-l.cr,0),0);
+const mapLink=p=>p.map||(p.site?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.site):'');
+const fieldUsers=()=>[...S.users.entries()].filter(([e,u])=>u.active!==false).sort((a,b)=>(a[1].name||a[0]).localeCompare(b[1].name||b[0]));
+const roleTag=u=>u.role==='external'?' (external)':u.role==='technician'?' (tech)':'';
+function stuck(p){if(!pActive(p))return false;if(!nextVisit(p.id))return true;return pType(p)==='quick'&&stageDays(p)>14}
+
+/* ---------- projects list ---------- */
+V.projects=()=>{$('#title').textContent='Projects';const f=S.pf||'Active',q=(S.pq||'').toLowerCase();
+ let arr=pAll('projects').filter(p=>p.status!=='Cancelled');
+ const F={Active:p=>pActive(p),Full:p=>pActive(p)&&pType(p)==='project',Quick:p=>pActive(p)&&pType(p)==='quick',Stuck:stuck,Done:p=>!pActive(p)};
+ const counts=Object.fromEntries(Object.keys(F).map(k=>[k,arr.filter(F[k]).length]));
+ arr=arr.filter(F[f]).filter(p=>!q||(projName(p.id)+' '+custOf(p).name).toLowerCase().includes(q)).sort((a,b)=>(nextVisit(a.id)?.date||'9999').localeCompare(nextVisit(b.id)?.date||'9999'));
+ const lab={Active:'Active',Full:'Full projects',Quick:'Quick jobs',Stuck:'No next step',Done:'Done'};
+ $('#view').innerHTML=`<h2>Projects</h2>${canPM()?'<button class="pri" id="newproj" style="margin-bottom:10px">+ New project or job</button>':''}
+ <div class="chips" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${Object.keys(F).map(k=>`<button data-pf="${k}" class="${k===f?'on':''}">${lab[k]} ${counts[k]}</button>`).join('')}</div>
+ <input id="pq" type="search" placeholder="Search project or customer" value="${esc(S.pq||'')}" style="margin-bottom:8px">
+ ${f==='Stuck'?'<p class="mut small">Active work with nothing scheduled next, or quick jobs sitting in one stage for over 14 days.</p>':''}
+ <div id="plist">${arr.map(p=>{const nv=nextVisit(p.id),c=custOf(p),fg=fin()?projFig(p.id):null;
+  return `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#project=${esc(p.id)}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(projName(p.id))}</b>${chip(pStage(p),'s-Qualified')}</div>
+  <div class="small mut">${esc(c.name)} · ${esc(PTYPE[pType(p)])} · ${stageDays(p)}d in stage${p.target?' · target '+esc(fdate(p.target)):''}</div>
+  <div class="small" style="margin-top:4px">${nv?`Next: <b>${esc(fdate(nv.date))}</b> ${esc(nv.purpose||VKINDS[nv.kind]||'')}`:'<span style="color:var(--red);font-weight:600">Nothing scheduled</span>'}${fg?` · Margin ${inr(fg.margin)}`:''}</div></a>`}).join('')||'<div class="card empty">Nothing here.</div>'}</div>`;
+ const np=$('#newproj');if(np)np.onclick=()=>projSheet();
+ $('#pq').oninput=e=>{S.pq=e.target.value;const k=e.target.selectionStart;V.projects();const i=$('#pq');i.focus();i.setSelectionRange(k,k)}};
+
+function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):null,c=p?custOf(p):{name:prefill.name||'',phone:prefill.phone||''};const ty=p?pType(p):(prefill.type||'project');
+ const team=p?.team||[S.email];
+ openSheet(`<h3>${p?'Edit project':'New project or job'}</h3>
+ <div class="f">Type</div><div class="pick" id="pj_t" style="margin-bottom:10px"><button type="button" data-v="project" class="${ty==='project'?'on':''}">Full project (house under construction)</button><button type="button" data-v="quick" class="${ty==='quick'?'on':''}">Quick job (existing house)</button></div>
+ ${p?'':`<label class="f">Customer name *<input id="pj_c" value="${esc(c.name)}"></label><label class="f">Phone<input id="pj_p" type="tel" value="${esc(c.phone)}"></label>`}
+ <label class="f">Project name *<input id="pj_n" value="${esc(p?.name||prefill.title||'')}" placeholder="e.g. Villa automation + CCTV"></label>
+ ${fin()?`<label class="f">Order value (₹, before GST)<input id="pj_v" type="number" value="${esc(p?.value||prefill.est||'')}"></label>`:''}
+ <label class="f">Site address<input id="pj_s" value="${esc(p?.site||prefill.site||'')}" placeholder="Place, landmark"></label>
+ <label class="f">Google Maps link<input id="pj_m" value="${esc(p?.map||'')}" placeholder="Paste the location pin link"></label>
+ <label class="f">Target date (house warming or install)<input id="pj_d" type="date" value="${esc(p?.target||'')}"></label>
+ <div class="f">Team on this project</div><div class="card" style="padding:6px 10px;background:var(--bg)">${fieldUsers().map(([e,u])=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-tm="${esc(e)}" ${team.includes(e)?'checked':''} style="width:20px;min-height:20px">${esc(u.name||e)}${esc(roleTag(u))}</label>`).join('')}</div>
+ <button class="pri" id="pj_go" style="width:100%;margin-top:10px">${p?'Save':'Create'}</button>`);
+ $('#sheet').querySelector('#pj_t').onclick=e=>{const b=e.target.closest('button');if(!b)return;b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')};
+ $('#pj_go').onclick=async()=>{const n=$('#pj_n').value.trim();const type=$('#pj_t .on').dataset.v;const tm=[...document.querySelectorAll('[data-tm]')].filter(x=>x.checked).map(x=>x.dataset.tm);
+  const common={name:n,type,site:$('#pj_s').value.trim(),map:$('#pj_m').value.trim(),target:$('#pj_d').value,team:tm,...(fin()?{value:+$('#pj_v').value||0}:{})};
+  if(!n){toast('Project name needed');return}
+  if(p){const upd={...common,custName:c.name,custPhone:c.phone};if(type!==pType(p)&&!PSTAGES[type].includes(pStage(p)))Object.assign(upd,{stage:PSTAGES[type][0],stageAt:today()});
+   if(!await saveDoc('projects',p.id,upd))return;await syncTeam(p.id,tm);closeSheet();toast('Saved');return}
+  const cn=$('#pj_c').value.trim();if(!cn){toast('Customer name needed');return}
+  const ph=digits($('#pj_p').value);let cust=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||(prefill.leadId&&x.leadId===prefill.leadId)))?.id;
+  if(!cust){cust=fs.collection('parties').doc().id;await saveDoc('parties',cust,{name:cn,phone:ph,kind:'customer',state:'Kerala',leadId:prefill.leadId||'',createdAt:Date.now()});if(LOCAL)A.parties.set(cust,{id:cust,name:cn,phone:ph,kind:'customer'})}
+  const id=fs.collection('projects').doc().id;
+  if(!await saveDoc('projects',id,{...common,code:nextProj(),cust,custName:cn,custPhone:ph,status:'Ongoing',stage:PSTAGES[type][0],stageAt:today(),start:today(),lead:prefill.leadId||'',by:S.email,createdAt:Date.now()}))return;
+  closeSheet();toast('Created');S.ptab='over';location.hash='project='+id}}
+async function syncTeam(pid,team){for(const d of W.docs.values())if(d.project===pid)await saveDoc('docs',d.id,{team})}
+
+/* ---------- project page ---------- */
+V.project=id=>{const p=A.projects.get(id);$('#title').textContent='Project';if(!p){$('#view').innerHTML='<button class="back" data-back>‹ Back</button><div class="card empty">Loading…</div>';return}
+ const tabs=[['over','Overview'],['visits','Visits'],['mats','Materials'],['docs','Documents'],...(fin()?[['money','Money']]:[])];
+ const tab=tabs.some(t=>t[0]===S.ptab)?S.ptab:'over';const c=custOf(p),st=PSTAGES[pType(p)],cur=st.indexOf(pStage(p));
+ const vis=pVisits(id),docs=[...W.docs.values()].filter(d=>d.project===id);const ml=mapLink(p);
+ const hero=`<div class="hero"><h2 style="margin:0 0 2px">${esc(projName(id))}</h2><div style="opacity:.8">${esc(c.name)} · ${esc(PTYPE[pType(p)])}</div>
+  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${c.phone?`<a class="ghost" style="background:#fff;padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700" href="tel:+${esc(intl(c.phone))}">Call</a><a class="ghost" style="background:#fff;padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700" target="_blank" rel="noopener" href="https://wa.me/${esc(intl(c.phone))}">WhatsApp</a>`:''}${ml?`<a class="ghost" style="background:#fff;padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700" target="_blank" rel="noopener" href="${esc(ml)}">Directions</a>`:''}${canPM()?'<button class="ghost" id="pj_edit" style="background:#fff;color:var(--navy);padding:8px 12px;border-radius:10px;font-weight:700">Edit</button>':''}</div></div>
+  <div class="stages">${st.map((s,i)=>`<span class="${i<cur?'done':i===cur?'cur':''}" ${canPM()?`data-pstage="${esc(s)}" style="cursor:pointer"`:''}>${esc(s)}</span>`).join('')}</div>
+  ${canPM()?'<p class="mut small" style="margin:-4px 0 8px">Tap a stage to move the project.</p>':''}
+  <div class="chips" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:10px">${tabs.map(([k,l])=>`<button data-ptab="${k}" class="${k===tab?'on':''}">${l}${k==='visits'?' '+vis.length:k==='docs'?' '+docs.length:''}</button>`).join('')}</div>`;
+ let body='';
+ if(tab==='over'){const nv=nextVisit(id),done=vis.filter(v=>v.status==='done');const cost=isExt()?0:done.reduce((s,v)=>s+visitCost(v.id),0);
+  body=`<div class="card"><dl><dt>Stage</dt><dd>${esc(pStage(p))} · ${stageDays(p)} days</dd><dt>Next</dt><dd>${nv?`${esc(fdate(nv.date))} ${esc(nv.time||'')} · ${esc(nv.purpose||'')} · ${esc((nv.who||[]).map(uname).join(', '))}`:'<b style="color:var(--red)">Nothing scheduled</b>'}</dd>
+  <dt>Site</dt><dd>${esc(p.site||'Not added')}</dd><dt>Target date</dt><dd>${p.target?esc(fdate(p.target))+` (${daysBetween(today(),p.target)} days)`:'Not set'}</dd>
+  <dt>Team</dt><dd>${esc((p.team||[]).map(uname).join(', ')||'Not assigned')}</dd><dt>Visits done</dt><dd>${done.length}${!isExt()?' · cost '+inr(cost):''}</dd><dt>Documents</dt><dd>${docs.length}</dd></dl></div>
+  ${canPM()?`<button class="pri" data-sched="${esc(id)}" style="width:100%">+ Schedule visit, inspection or meeting</button>`:''}`}
+ if(tab==='visits'){const up=vis.filter(v=>v.status==='planned'),dn=vis.filter(v=>v.status==='done').reverse();
+  body=`${canPM()?`<button class="pri" data-sched="${esc(id)}" style="width:100%;margin-bottom:10px">+ Schedule</button>`:''}<h3>Coming up</h3>${up.map(vRow).join('')||'<div class="card empty">Nothing scheduled.</div>'}<h3>Done</h3>${dn.map(vRow).join('')||'<div class="card empty">No visits yet.</div>'}`}
+ if(tab==='mats'){const mats=p.mats||[];const stk=m=>m.itemId?(+A.items.get(m.itemId)?.qty||0):null;
+  body=`<p class="mut small">Material needed for this job. Items in stock show their quantity; the rest go on a purchase order.</p>
+  ${mats.map((m,i)=>{const s=stk(m);return `<div class="card" style="display:flex;justify-content:space-between;gap:8px;align-items:center" ${canPM()?`data-mat="${i}" style="cursor:pointer"`:''}><div><b>${esc(m.name)}</b><div class="small mut">Need ${esc(m.qty)} ${esc(m.unit||'')}${s!==null?` · <span style="color:${s>=m.qty?'var(--grn)':'var(--red)'}">${s} in stock</span>`:' · not a stock item'}${m.po?' · '+esc(m.po):''}</div></div>${chip(m.status||'Needed',m.status==='Installed'?'s-Won':'')}</div>`}).join('')||'<div class="card empty">No material listed yet.</div>'}
+  ${canPM()?`<div class="card"><b>Add material</b><select id="mt_item" style="margin:8px 0"><option value="">Pick from stock list, or type below</option>${pAll('items').sort((a,b)=>a.name.localeCompare(b.name)).map(it=>`<option value="${esc(it.id)}">${esc(it.name)} · ${+it.qty||0} ${esc(it.unit||'')} in stock</option>`).join('')}</select><div class="row2"><input id="mt_name" placeholder="Item name (if not in stock list)"><input id="mt_qty" type="number" step="any" placeholder="Qty"></div><button class="ghost" id="mt_add" style="margin-top:8px">Add</button></div>
+  ${mats.some(m=>(m.status||'Needed')==='Needed'&&!(m.itemId&&stk(m)>=m.qty))?`<button class="pri" id="mk_po" style="width:100%">Make purchase order for items not in stock</button>`:''}`:''}
+  ${[...W.pos.values()].filter(o=>o.project===id).map(o=>`<div class="card small" data-po="${esc(o.id)}" style="cursor:pointer"><b>${esc(o.no)}</b> · ${esc(o.vendorName||'')} · ${esc(fdate(o.date))} · ${(o.lines||[]).length} items · tap to download</div>`).join('')}`}
+ if(tab==='docs'){const g={};for(const d of docs.sort((a,b)=>(b.at||0)-(a.at||0)))(g[d.kind]=g[d.kind]||[]).push(d);
+  body=`<div class="card"><b>Add a document</b><select id="dc_kind" style="margin:8px 0">${DOCKINDS.map(k=>`<option>${k}</option>`).join('')}</select><input id="dc_name" placeholder="Title, e.g. Ground floor lighting layout"><input id="dc_file" type="file" accept="image/*,application/pdf,.dwg,.dxf,.xlsx,.docx" style="margin-top:8px"><input id="dc_link" placeholder="or paste a Google Drive link" style="margin-top:8px"><button class="pri" id="dc_go" style="width:100%;margin-top:8px">Save</button><p class="mut small" id="dc_msg" style="margin:6px 0 0">${upOn()?'Photos and PDFs upload straight from the phone.':'File upload starts once Firebase Storage is switched on. Links work now.'}</p></div>
+  ${Object.entries(g).map(([k,arr])=>`<h3>${esc(k)}</h3>${arr.map(d=>`<div class="card" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><a href="${esc(d.url)}" target="_blank" rel="noopener" style="flex:1;color:inherit;text-decoration:none"><b>${esc(d.name)}</b> ${d.ver>1?chip('v'+d.ver):''}<div class="small mut">${esc(uname(d.by))} · ${esc(fwhen(d.at))}</div></a>${canPM()||d.by===S.email?`<button class="danger" data-deldoc="${esc(d.id)}" aria-label="Delete document">✕</button>`:''}</div>`).join('')}`).join('')||'<div class="card empty">No documents yet.</div>'}`}
+ if(tab==='money'){const f=projFig(id),arr=pAll('txns').filter(t=>t.project===id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const cats={};for(const t of arr)for(const l of t.lines)if(l.a.startsWith('exp:'))cats[l.a.slice(4)]=(cats[l.a.slice(4)]||0)+l.dr-l.cr;
+  body=`<div class="kpis"><div class="kpi"><b style="font-size:19px">${inr(f.value)}</b><span>Order value</span></div><div class="kpi"><b style="font-size:19px">${inr(f.rec)}</b><span>Received</span></div><div class="kpi ${f.margin<0?'red':''}"><b style="font-size:19px">${inr(f.margin)}</b><span>Margin so far</span></div></div>
+  <div class="card"><dl><dt>Invoiced</dt><dd>${inr(f.inv)}</dd><dt>Still to collect</dt><dd>${inr(Math.max(0,(f.inv||f.value)-f.rec))}</dd>${Object.entries(cats).map(([c,v])=>`<dt>${esc(c)}</dt><dd>${inr(v)}</dd>`).join('')}<dt><b>Total cost</b></dt><dd>${inr(f.cost)}</dd></dl>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><select id="pj_st" style="width:auto">${['Ongoing','Completed','On hold','Cancelled'].map(s=>`<option${s===(p.status||'Ongoing')?' selected':''}>${s}</option>`).join('')}</select><button class="ghost" id="pj_save">Save status</button></div></div>
+  <h3>Entries</h3>${txList(arr)}`}
+ $('#view').innerHTML=`<button class="back" data-back>‹ Back</button>${hero}${body}`;
+ const ed=$('#pj_edit');if(ed)ed.onclick=()=>projSheet({id});
+ const sv=$('#pj_save');if(sv)sv.onclick=async()=>{await saveDoc('projects',id,{status:$('#pj_st').value});toast('Saved')};
+ const ma=$('#mt_add');if(ma)ma.onclick=async()=>{const it=A.items.get($('#mt_item').value),nm=it?it.name:$('#mt_name').value.trim(),q=+$('#mt_qty').value;if(!nm||!q){toast('Item and quantity needed');return}
+  await saveDoc('projects',id,{mats:[...(p.mats||[]),{name:nm,itemId:it?.id||'',unit:it?.unit||'Nos',qty:q,status:'Needed'}]});if(LOCAL)p.mats=[...(p.mats||[]),{name:nm,itemId:it?.id||'',unit:it?.unit||'Nos',qty:q,status:'Needed'}];V.project(id)};
+ const mp=$('#mk_po');if(mp)mp.onclick=()=>poSheet(id);
+ const dg=$('#dc_go');if(dg)dg.onclick=()=>saveDocFile(p)};
+function vRow(v){const late=v.status==='planned'&&v.date<today();
+ return `<div class="card" data-visit="${esc(v.id)}" style="cursor:pointer;${late?'border-left:4px solid var(--red)':v.date===today()&&v.status==='planned'?'border-left:4px solid var(--gold)':''}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(fdate(v.date))}${v.time?' · '+esc(v.time):''}</b>${chip(v.status==='done'?'Done':late?'Overdue':VKINDS[v.kind]||'Visit',v.status==='done'?'s-Won':late?'s-Lost':'')}</div>
+ <div class="small">${esc(v.purpose||'')}${v.pname&&route().startsWith('project=')?'':' · '+esc(v.pcode||'')+' '+esc(v.pname||'')}</div><div class="small mut">${esc((v.who||[]).map(uname).join(', '))}${v.custName?' · '+esc(v.custName):''}</div>${v.doneNote?`<div class="small" style="margin-top:4px">${esc(v.doneNote)}</div>`:''}</div>`}
+
+/* ---------- scheduling ---------- */
+function schedSheet(pid,v=null){const p=A.projects.get(pid);if(!p)return;const who=v?.who||(p.team||[]).filter(e=>['technician','external'].includes(S.users.get(e)?.role));
+ openSheet(`<h3>${v?'Reschedule':'Schedule'}</h3><p class="mut small" style="margin-top:-6px">${esc(projName(pid))}</p>
+ <div class="pick" id="sv_k" style="margin-bottom:10px">${Object.entries(VKINDS).map(([k,l])=>`<button type="button" data-v="${k}" class="${(v?.kind||'visit')===k?'on':''}">${l}</button>`).join('')}</div>
+ <label class="f">Purpose<select id="sv_p">${VPURPOSE.map(x=>`<option${x===(v?.purpose||'')?' selected':''}>${x}</option>`).join('')}</select></label>
+ <div class="row2"><label class="f">Date<input id="sv_d" type="date" value="${esc(v?.date||addDays(today(),1))}"></label><label class="f">Time<input id="sv_t" type="time" value="${esc(v?.time||'10:00')}"></label></div>
+ <div class="f">Who goes</div><div class="card" style="padding:6px 10px;background:var(--bg)">${fieldUsers().map(([e,u])=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-who="${esc(e)}" ${who.includes(e)?'checked':''} style="width:20px;min-height:20px">${esc(u.name||e)}${esc(roleTag(u))}</label>`).join('')}</div>
+ <label class="f">Instructions<textarea id="sv_n" placeholder="What to do, what to carry">${esc(v?.notes||'')}</textarea></label>
+ ${v?'':'<label class="f">Repeat every month<select id="sv_r"><option value="1">No, just once</option><option value="3">For 3 months</option><option value="6">For 6 months</option><option value="12">For 12 months</option></select></label>'}
+ <button class="pri" id="sv_go" style="width:100%">Save</button>`);
+ $('#sv_k').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#sv_k').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');if(b.dataset.v==='inspection')$('#sv_p').value='Monthly inspection'};
+ $('#sv_go').onclick=async()=>{const w=[...document.querySelectorAll('[data-who]')].filter(x=>x.checked).map(x=>x.dataset.who);if(!w.length){toast('Choose who goes');return}
+  const c=custOf(p),base={project:pid,pcode:p.code||'',pname:p.name||'',custName:c.name,phone:c.phone,site:p.site||'',map:mapLink(p),kind:$('#sv_k .on').dataset.v,purpose:$('#sv_p').value,time:$('#sv_t').value,who:w,notes:$('#sv_n').value.trim()};
+  if(v){await saveDoc('visits',v.id,{...base,date:$('#sv_d').value});closeSheet();toast('Rescheduled');return}
+  const n=+$('#sv_r').value||1;for(let i=0;i<n;i++){const d=new Date($('#sv_d').value+'T00:00');d.setMonth(d.getMonth()+i);await saveDoc('visits',fs.collection('visits').doc().id,{...base,date:ymd(d),status:'planned',by:S.email,createdAt:Date.now()})}
+  closeSheet();toast(n>1?n+' dates scheduled':'Scheduled')}}
+function visitSheet(vid){const v=W.visits.get(vid);if(!v)return;const mine=(v.who||[]).includes(S.email),can=canPM()||mine;const ml=v.map||'';
+ const ex=isExt()?[]:pAll('txns').filter(t=>t.visit===vid);
+ openSheet(`<h3>${esc(v.purpose||VKINDS[v.kind]||'Visit')}</h3><p class="mut small" style="margin-top:-6px">${esc(fdate(v.date))} ${esc(v.time||'')} · ${esc(v.pcode||'')} ${esc(v.pname||'')}</p>
+ <div class="card"><dl><dt>Customer</dt><dd>${esc(v.custName||'')}</dd><dt>Site</dt><dd>${esc(v.site||'')}</dd><dt>Team</dt><dd>${esc((v.who||[]).map(uname).join(', '))}</dd>${v.notes?`<dt>Instructions</dt><dd>${esc(v.notes)}</dd>`:''}${v.doneNote?`<dt>Outcome</dt><dd>${esc(v.doneNote)}</dd>`:''}</dl>
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${v.phone?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" href="tel:+${esc(intl(v.phone))}">Call</a>`:''}${ml?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" target="_blank" rel="noopener" href="${esc(ml)}">Directions</a>`:''}${!isExt()||A.projects.get(v.project)?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" href="#project=${esc(v.project)}">Project</a>`:''}</div></div>
+ ${!isExt()?`<div class="card"><b>Expenses on this visit: ${inr(visitCost(vid))}</b>${ex.map(t=>`<div class="small mut">${esc(t.cat||'')} · ${inr(t.amt)} · ${esc(uname(t.by))}</div>`).join('')}<button class="ghost" id="vs_exp" style="margin-top:8px">+ Add expense for this visit</button></div>`:''}
+ ${v.status==='planned'&&can?`<label class="f">What was done<textarea id="vs_note" placeholder="Work done, pending items, next step"></textarea></label><button class="pri" id="vs_done" style="width:100%">Mark done</button>`:''}
+ ${canPM()&&v.status==='planned'?`<div style="display:flex;gap:8px;margin-top:8px"><button class="ghost" id="vs_re" style="flex:1">Reschedule</button><button class="danger" id="vs_cx" style="flex:1">Cancel visit</button></div>`:''}`);
+ const e1=$('#vs_exp');if(e1)e1.onclick=()=>{S.prefill={visit:vid,project:v.project};closeSheet();location.hash='entry=expense'};
+ const d1=$('#vs_done');if(d1)d1.onclick=async()=>{await saveDoc('visits',vid,{status:'done',doneNote:$('#vs_note').value.trim(),doneAt:Date.now(),doneBy:S.email});closeSheet();toast('Marked done')};
+ const r1=$('#vs_re');if(r1)r1.onclick=()=>schedSheet(v.project,v);
+ const c1=$('#vs_cx');if(c1)c1.onclick=async()=>{if(!c1.dataset.sure){c1.dataset.sure=1;c1.textContent='Tap again to cancel';return}await saveDoc('visits',vid,{status:'cancelled'});closeSheet();toast('Cancelled')}}
+
+/* ---------- materials & purchase orders ---------- */
+function matSheet(pid,i){const p=A.projects.get(pid),m=(p.mats||[])[i];if(!m)return;
+ openSheet(`<h3>${esc(m.name)}</h3><p class="mut small">Need ${esc(m.qty)} ${esc(m.unit||'')}${m.po?' · '+esc(m.po):''}</p><div class="pick" id="ms_s" style="margin-bottom:12px">${['Needed','Ordered','Received','Installed'].map(s=>`<button type="button" data-v="${s}" class="${(m.status||'Needed')===s?'on':''}">${s}</button>`).join('')}</div>
+ <label class="f">Quantity<input id="ms_q" type="number" step="any" value="${esc(m.qty)}"></label><button class="pri" id="ms_go" style="width:100%">Save</button>${m.itemId&&fin()?'<button class="ghost" id="ms_issue" style="width:100%;margin-top:8px">Issue from stock to this project</button>':''}<button class="danger" id="ms_del" style="width:100%;margin-top:8px">Remove</button>`);
+ $('#ms_s').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#ms_s').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')};
+ const put=async arr=>{await saveDoc('projects',pid,{mats:arr});if(LOCAL)p.mats=arr;closeSheet();V.project(pid)};
+ $('#ms_go').onclick=()=>{const arr=[...p.mats];arr[i]={...m,status:$('#ms_s .on').dataset.v,qty:+$('#ms_q').value||m.qty};put(arr)};
+ $('#ms_del').onclick=()=>{const arr=[...p.mats];arr.splice(i,1);put(arr)};
+ const is=$('#ms_issue');if(is)is.onclick=()=>{closeSheet();S.prefill={project:pid,item:m.itemId,qty:m.qty};location.hash='entry=issue'}}
+function nextPO(){const y=new Date().getFullYear(),pf=`PO-${y}-`;let mx=0;for(const o of W.pos.values())if(String(o.no||'').startsWith(pf))mx=Math.max(mx,parseInt(o.no.slice(pf.length))||0);return pf+String(mx+1).padStart(3,'0')}
+function poSheet(pid){const p=A.projects.get(pid);const stk=m=>m.itemId?(+A.items.get(m.itemId)?.qty||0):0;
+ const need=(p.mats||[]).map((m,i)=>({m,i})).filter(({m})=>(m.status||'Needed')==='Needed'&&!(m.itemId&&stk(m)>=m.qty));
+ openSheet(`<h3>Purchase order</h3><p class="mut small" style="margin-top:-6px">${esc(projName(pid))}</p>
+ <label class="f">Vendor *<select id="po_v" onchange="document.getElementById('po_vn').style.display=this.value==='__new'?'block':'none'"><option value="">Select vendor</option><option value="__new">+ New vendor</option>${pAll('parties').filter(x=>x.kind==='vendor').sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><input id="po_vn" placeholder="New vendor name" style="display:none;margin-top:8px"></label>
+ ${need.map(({m,i})=>`<div class="card" style="padding:8px;background:var(--bg)"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-poi="${i}" checked style="width:20px;min-height:20px"><b>${esc(m.name)}</b></label><div class="row2" style="margin-top:6px"><input data-poq="${i}" type="number" step="any" value="${esc(Math.max(0,m.qty-stk(m)))}" placeholder="Qty"><input data-por="${i}" type="number" step="any" placeholder="Rate (optional)"></div></div>`).join('')}
+ <label class="f">Deliver to<input id="po_to" value="${esc(p.site||'Hipzone office, Calicut')}"></label><button class="pri" id="po_go" style="width:100%">Create and download</button>`);
+ $('#po_go').onclick=async()=>{let vid=$('#po_v').value;if(!vid){toast('Choose the vendor');return}
+  if(vid==='__new'){const n=$('#po_vn').value.trim();if(!n){toast('Type the vendor name');return}const ex=pAll('parties').find(x=>x.kind==='vendor'&&x.name.toLowerCase()===n.toLowerCase());if(ex)vid=ex.id;else{vid=fs.collection('parties').doc().id;if(!await saveDoc('parties',vid,{name:n,kind:'vendor',creditDays:30,state:'Kerala',createdAt:Date.now()}))return;if(LOCAL)A.parties.set(vid,{id:vid,name:n,kind:'vendor'})}}const sel=need.filter(({i})=>document.querySelector(`[data-poi="${i}"]`).checked);if(!sel.length){toast('Tick at least one item');return}
+  const lines=sel.map(({m,i})=>({d:m.name,q:+document.querySelector(`[data-poq="${i}"]`).value||m.qty,u:m.unit||'Nos',r:+document.querySelector(`[data-por="${i}"]`).value||0}));
+  const no=nextPO(),o={no,vendor:vid,vendorName:A.parties.get(vid)?.name||'',project:pid,pname:projName(pid),lines,to:$('#po_to').value,date:today(),status:'Sent',by:S.email,createdAt:Date.now()};
+  const oid=fs.collection('pos').doc().id;if(!await saveDoc('pos',oid,o))return;if(LOCAL)W.pos.set(oid,{...o,id:oid});
+  const arr=[...p.mats];for(const {i} of sel)arr[i]={...arr[i],status:'Ordered',po:no};await saveDoc('projects',pid,{mats:arr});if(LOCAL)p.mats=arr;
+  downloadPO(o);closeSheet();toast(no+' created');V.project(pid)}}
+function downloadPO(o){const co=A.meta.company||{},v=A.parties.get(o.vendor)||{};const tot=(o.lines||[]).reduce((s,l)=>s+l.q*l.r,0);
+ const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(o.no)}</title><style>body{font-family:Arial,sans-serif;color:#0e1a33;margin:32px}h1{margin:0;color:#0e1a33}.g{color:#b8902f}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #d6dbe6;padding:8px;text-align:left}th{background:#0e1a33;color:#fff}.r{text-align:right}.top{display:flex;justify-content:space-between;border-bottom:3px solid #b8902f;padding-bottom:12px}</style></head><body>
+ <div class="top"><div><h1>HIPZONE <span class="g">AUTOMATION</span></h1><div>${esc(co.address||'Hilite Business Park, Calicut, Kerala')}</div>${co.gstin?`<div>GSTIN ${esc(co.gstin)}</div>`:''}</div><div class="r"><h2 style="margin:0">PURCHASE ORDER</h2><div><b>${esc(o.no)}</b></div><div>${esc(o.date)}</div></div></div>
+ <p><b>To:</b> ${esc(o.vendorName)}${v.phone?' · '+esc(v.phone):''}${v.gstin?' · GSTIN '+esc(v.gstin):''}<br><b>Project:</b> ${esc(o.pname||'')}<br><b>Deliver to:</b> ${esc(o.to||'')}</p>
+ <table><thead><tr><th>#</th><th>Item</th><th class="r">Qty</th><th>Unit</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${(o.lines||[]).map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.d)}</td><td class="r">${l.q}</td><td>${esc(l.u||'')}</td><td class="r">${l.r?inr(l.r):''}</td><td class="r">${l.r?inr(l.q*l.r):''}</td></tr>`).join('')}</tbody>${tot?`<tfoot><tr><td colspan="5" class="r"><b>Total before GST</b></td><td class="r"><b>${inr(tot)}</b></td></tr></tfoot>`:''}</table>
+ <p style="margin-top:24px">Please quote the PO number on your invoice. Rates are before GST unless stated.</p><p style="margin-top:40px">For Hipzone Automation</p></body></html>`;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download=o.no+'.html';document.body.appendChild(a);a.click();a.remove()}
+
+/* ---------- documents ---------- */
+async function saveDocFile(p){const kind=$('#dc_kind').value,name=$('#dc_name').value.trim(),file=$('#dc_file').files[0],link=$('#dc_link').value.trim(),msg=$('#dc_msg');
+ if(!file&&!link){toast('Choose a file or paste a link');return}if(file&&!upOn()){toast('File upload is not switched on yet. Paste a Drive link for now.');return}
+ if(file&&file.size>25e6){toast('File is over 25 MB');return}
+ const title=name||(file?file.name:'Link');const prev=[...W.docs.values()].filter(d=>d.project===p.id&&d.kind===kind&&d.name.toLowerCase()===title.toLowerCase());
+ let url=link,path='';$('#dc_go').disabled=true;
+ try{if(file){msg.textContent='Uploading…';path=`projects/${p.id}/${Date.now()}_${file.name.replace(/[^\w.\-]+/g,'_')}`;const r=STORE.ref(path);await r.put(file,{contentType:file.type||'application/octet-stream'});url=await r.getDownloadURL()}
+  const id=fs.collection('docs').doc().id,d={project:p.id,kind,name:title,ver:prev.length+1,url,path,size:file?.size||0,by:S.email,at:Date.now(),team:p.team||[]};
+  if(await saveDoc('docs',id,d)){if(LOCAL)W.docs.set(id,{...d,id});toast('Saved');V.project(p.id)}}catch(e){toast('Upload failed: '+(e.message||e));$('#dc_go').disabled=false;msg.textContent=''}}
+async function delDoc(id){const d=W.docs.get(id);if(!d)return;try{if(d.path&&STORE)await STORE.ref(d.path).delete().catch(()=>{});await fs.collection('docs').doc(id).delete();if(LOCAL)W.docs.delete(id);toast('Deleted');render(true)}catch(e){toast('Could not delete: '+(e.message||e))}}
+
+/* ---------- my day (technicians, external team, and Today for everyone) ---------- */
+function scheduleBlock(all){const t=today(),vs=[...W.visits.values()].filter(v=>v.status==='planned'&&(all||(v.who||[]).includes(S.email)));
+ const late=vs.filter(v=>v.date<t).sort((a,b)=>a.date.localeCompare(b.date)),now=vs.filter(v=>v.date===t).sort((a,b)=>(a.time||'').localeCompare(b.time||'')),soon=vs.filter(v=>v.date>t&&v.date<=addDays(t,7)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+ const sec=(h,arr,cls)=>arr.length?`<h3>${h} <span class="count ${cls||''}">${arr.length}</span></h3>${arr.map(vRow).join('')}`:'';
+ return{html:sec(all?'Visits overdue (team)':'My visits overdue',late,'red')+sec(all?'Visits today (team)':'My visits today',now,'gold')+sec(all?'Visits this week (team)':'My visits this week',soon),n:late.length+now.length+soon.length,late:late.length}}
+V.myday=()=>{$('#title').textContent='Today';const b=scheduleBlock(false);const cash=isExt()?0:bal('cash:'+S.email);
+ $('#view').innerHTML=`<h2>Hello ${esc((S.me.name||'').split(' ')[0]||'')}</h2>
+ ${!isExt()?`<a class="card" href="#money" style="display:flex;justify-content:space-between;text-decoration:none;color:inherit"><span>Company cash with me</span><b style="color:${cash>10000?'var(--red)':''}">${inr(cash)}</b></a>`:''}
+ ${b.html||'<div class="card empty">No visits scheduled for you this week.</div>'}
+ <p class="mut small">Tap a visit for the customer's number, directions and instructions. Mark it done from the site${isExt()?'':' and add any expense right there'}.</p>`};
 
 /* ================= quick log sheet ================= */
 function openSheet(html){$('#sheet').innerHTML='<div class="grab"></div>'+html;$('#ov').classList.add('on')}
@@ -823,7 +1010,16 @@ $('#view').addEventListener('click',e=>{const t=e.target;
  if(t.closest('[data-more]')){S.more+=80;$('#list').innerHTML=leadsList();return}
  const du=t.closest('[data-deluser]');if(du){if(du.dataset.sure){fs.collection('users').doc(du.dataset.deluser).delete().then(()=>{toast('Removed');formOpen=false;render(true)})}else{du.dataset.sure=1;du.textContent='Tap again'}return}
  const tx=t.closest('[data-tx]');if(tx&&!t.closest('input')){txSheet(tx.dataset.tx);return}
- const cp=t.closest('[data-mkproj]');if(cp){const l=S.leads.get(cp.dataset.mkproj);projSheet({name:l.name,phone:l.phone,title:(l.services||[]).join(' + ')||l.name,est:l.est,leadId:l.id});return}
+ const cp=t.closest('[data-mkproj]');if(cp){const l=S.leads.get(cp.dataset.mkproj);projSheet({name:l.name,phone:l.phone,title:(l.services||[]).join(' + ')||l.name,est:l.est,leadId:l.id,site:[l.place,l.district].filter(Boolean).join(', ')});return}
+ const pf=t.closest('[data-pf]');if(pf){S.pf=pf.dataset.pf;V.projects();return}
+ const pfg=t.closest('[data-pfgo]');if(pfg){S.pf=pfg.dataset.pfgo}
+ const pt=t.closest('[data-ptab]');if(pt){S.ptab=pt.dataset.ptab;V.project(route().slice(8));return}
+ const ps=t.closest('[data-pstage]');if(ps){const id=route().slice(8),pr=A.projects.get(id);if(ps.dataset.sure!==ps.dataset.pstage&&pStage(pr)!==ps.dataset.pstage){document.querySelectorAll('[data-pstage]').forEach(x=>delete x.dataset.sure);ps.dataset.sure=ps.dataset.pstage;toast('Tap '+ps.dataset.pstage+' again to move the project');return}const sv=ps.dataset.pstage;saveDoc('projects',id,{stage:sv,stageAt:today(),...(['Warranty','Closed'].includes(sv)?{status:'Completed',handover:pr.handover||today()}:{status:pr.status==='Completed'?'Ongoing':(pr.status||'Ongoing')})}).then(()=>{if(LOCAL){Object.assign(pr,{stage:sv,stageAt:today()})}toast('Moved to '+sv);V.project(id)});return}
+ const sc=t.closest('[data-sched]');if(sc){schedSheet(sc.dataset.sched);return}
+ const vs=t.closest('[data-visit]');if(vs){visitSheet(vs.dataset.visit);return}
+ const mt=t.closest('[data-mat]');if(mt){matSheet(route().slice(8),+mt.dataset.mat);return}
+ const po=t.closest('[data-po]');if(po){downloadPO(W.pos.get(po.dataset.po));return}
+ const dd=t.closest('[data-deldoc]');if(dd){if(dd.dataset.sure){delDoc(dd.dataset.deldoc)}else{dd.dataset.sure=1;dd.textContent='Delete?'}return}
  const op=t.closest('[data-open]');if(op&&!t.closest('a,button')){location.hash='lead='+op.dataset.open}});
 $('#view').addEventListener('input',e=>{if(e.target.id==='q'){S.f.q=e.target.value;S.more=80;$('#list').innerHTML=leadsList()}});
 $('#view').addEventListener('change',async e=>{const t=e.target,f=t.dataset.f;
@@ -835,10 +1031,10 @@ $('#view').addEventListener('change',async e=>{const t=e.target,f=t.dataset.f;
 
 /* ================= boot ================= */
 const cfg=window.FIREBASE_CONFIG;
-function startLocal(msg){LOCAL=true;banner(msg);fs=localFS();S.email='demo@hipzone.local';fs._st.users={[S.email]:{name:'Demo Admin',role:'admin',acc:true}};subUsers()}
+function startLocal(msg){LOCAL=true;banner(msg);fs=localFS();window.__fs=fs;S.email='demo@hipzone.local';fs._st.users={[S.email]:{name:'Demo Admin',role:'admin',acc:true}};subUsers()}
 if(!window.firebase||!cfg||!cfg.apiKey||/PASTE/.test(cfg.apiKey))startLocal(window.firebase?'Firebase is not set up yet: paste your keys into firebase-config.js. Preview mode, nothing is saved.':'Could not load Firebase. Check your internet connection. Preview mode, nothing is saved.');
 else{firebase.initializeApp(cfg);fs=firebase.firestore();try{fs.settings({ignoreUndefinedProperties:true,merge:true})}catch(e){}
- fs.enablePersistence({synchronizeTabs:true}).catch(()=>{});auth=firebase.auth();
+ fs.enablePersistence({synchronizeTabs:true}).catch(()=>{});auth=firebase.auth();try{STORE=firebase.storage()}catch(e){STORE=null}
  const msg=t=>$('#lmsg').textContent=t,L=$('#login');
  $('#lf').addEventListener('submit',async e=>{e.preventDefault();msg('');try{await auth.signInWithEmailAndPassword($('#lemail').value.trim().toLowerCase(),$('#lpass').value)}catch(err){msg(/invalid|wrong|not-found|credential/.test(err.code||'')?'Email or password is wrong.':(err.message||'Sign in failed'))}});
  $('#lforgot').onclick=async()=>{const em=$('#lemail').value.trim().toLowerCase();if(!em){msg('Type your email first.');return}try{await auth.sendPasswordResetEmail(em);msg('Reset link sent to '+em)}catch(err){msg(err.message||'Could not send')}};
