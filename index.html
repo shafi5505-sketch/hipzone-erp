@@ -1383,7 +1383,7 @@ $('#view').addEventListener('change',async e=>{const t=e.target,f=t.dataset.f;
  if(t.dataset.clr){const a=decodeURIComponent(route().slice(7)).replace(':','_');await saveDoc('txns',t.dataset.clr,{cleared:{[a]:t.checked}});if(LOCAL){const x=A.txns.get(t.dataset.clr);x.cleared={...(x.cleared||{}),[a]:t.checked};A.ver++}return}
  if(t.dataset.sal){await saveDoc('users',t.dataset.sal,{salary:+t.value||0});toast('Saved');return}
  if(t.dataset.acc){await saveDoc('users',t.dataset.acc,{acc:t.checked});toast('Saved');return}if(f){S.f[f]=t.value;S.more=80;$('#list').innerHTML=leadsList();return}
- try{if(t.dataset.role){await fs.collection('users').doc(t.dataset.role).set({role:t.value},{merge:true});toast('Saved')}
+ try{if(t.dataset.role){const em=t.dataset.role,old=S.users.get(em)?.role,nu=t.value;if(em===S.email&&old==='admin'&&nu!=='admin'){t.value=old;toast('You cannot remove your own Admin role. Ask the other Admin.');return}if(old===nu)return;if(!confirm(`Change ${S.users.get(em)?.name||em} from ${old} to ${nu}?`)){t.value=old;return}await fs.collection('users').doc(em).set({role:nu},{merge:true});toast('Saved')}
   if(t.dataset.name){await fs.collection('users').doc(t.dataset.name).set({name:t.value.trim()},{merge:true});toast('Saved')}}catch(err){toast('Could not save: '+(err.message||err))}});
 
 /* ================= boot ================= */
