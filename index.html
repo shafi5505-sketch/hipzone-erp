@@ -712,7 +712,7 @@ V.accrep=()=>{$('#title').textContent='Accounts reports';const b=balances();
  <p class="mut small">Management figures from the app. GST returns and statutory accounts stay with the CA.</p>`};
 
 /* ---------- opening balances, lock, company ---------- */
-V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){location.hash='money';return}formOpen=true;const op=pAll('txns').filter(t=>t.type==='opening');const co=A.meta.company||{};
+V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){$('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="card"><b>Only an Admin can open this page.</b><p class="mut small" style="margin:6px 0 0">You are signed in as ${esc(S.email)} with the role <b>${esc(S.me?.role||'unknown')}</b>. Sign out from More and sign in with the admin Gmail.</p></div>`;return}formOpen=true;const op=pAll('txns').filter(t=>t.type==='opening');const co=A.meta.company||{};
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts setup</h2>
  <div class="card"><b>Opening balances</b><p class="mut small" style="margin:4px 0 8px">Fill the Hipzone opening balance Excel file, then upload it here. ${op.length?`<b style="color:var(--amb)">${op.length} opening entries already exist. Delete them from the ledgers before loading again.</b>`:''}</p>
  <label class="f">Go-live date (balances as on this day)<input id="ob_date" type="date" value="${esc(today())}"></label><input type="file" id="ob_file" accept=".xlsx"><div id="ob_prev"></div>${A._obMsg?`<p style="color:var(--grn);font-weight:700" id="ob_done">${esc(A._obMsg)}</p>`:''}</div>
