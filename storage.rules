@@ -11,5 +11,14 @@ service firebase.storage {
       allow create: if staff() && request.resource.size < 25 * 1024 * 1024;
       allow delete: if staff();
     }
+    // Odometer photos: each person uploads only into their own folder
+    match /odometer/{email}/{file} {
+      function staff2() {
+        return request.auth != null && request.auth.token.email != null
+          && firestore.exists(/databases/(default)/documents/users/$(request.auth.token.email.lower()));
+      }
+      allow read: if staff2();
+      allow create: if staff2() && request.auth.token.email.lower() == email && request.resource.size < 8 * 1024 * 1024;
+    }
   }
 }
