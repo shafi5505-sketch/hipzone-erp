@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hipzone Automation · Customer page</title><meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--navy:#0e1a33;--gold:#c9a227;--bg:#f2f4f8;--ink:#0e1a33;--mut:#64708a;--line:#e1e5ee;--red:#c0392b;--grn:#1e8e5a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:18px 16px 22px}header img{height:34px}header h1{font-size:20px;margin:12px 0 2px}header p{margin:0;opacity:.8;font-size:14px}
+main{max-width:640px;margin:0 auto;padding:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+h2{font-size:16px;margin:18px 4px 6px}.mut{color:var(--mut)}.small{font-size:13px}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#eef1f7}
+.ok{background:#e3f4ea;color:var(--grn)}.warn{background:#fdf0d8;color:#8a5a00}.bad{background:#fbe5e2;color:var(--red)}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16px;background:var(--gold);color:var(--navy);width:100%;cursor:pointer;text-decoration:none;display:block;text-align:center}
+.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+textarea,input{font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0}
+.stars{display:flex;gap:6px;justify-content:center;margin:10px 0}.stars button{width:auto;font-size:34px;background:none;padding:0 4px;color:#d3d7e0}.stars button.on{color:var(--gold)}
+.row{display:flex;justify-content:space-between;gap:8px}
+</style></head><body>
+<header><img src="logo-light.png" alt="Hipzone Automation" onerror="this.style.display='none'"><h1 id="hi">Welcome</h1><p>Your Hipzone service page</p></header>
+<main id="m"><p class="mut">Loading…</p></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fd=d=>d?new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
+const tok=new URLSearchParams(location.search).get('t')||'';let D=null,db=null;
+function cls(s){return /Completed|Resolved|Closed|Given to customer/.test(s)?'ok':/Rejected|Declined/.test(s)?'bad':'warn'}
+async function send(d){await db.collection('portalReq').add({token:tok,createdAt:Date.now(),...d})}
+function draw(){const rate=(location.hash.match(/rate=([\w-]+)/)||[])[1];const job=rate&&D.jobs.find(j=>j.id===rate);
+ $('#hi').textContent='Hello '+(D.name||'');
+ const wa=`https://wa.me/${esc(D.support)}?text=${encodeURIComponent('Hi Hipzone, I need help with my system ('+(D.name||'')+')')}`;
+ $('#m').innerHTML=`${job&&!job.rated&&!sessionStorage.getItem('r'+rate)?`<div class="card" style="border:2px solid var(--gold)"><b>How was the service on ${esc(fd(job.date))}?</b><div class="small mut">${esc(job.title)}</div>
+  <div class="stars" id="st">${[1,2,3,4,5].map(n=>`<button data-s="${n}" aria-label="${n} stars">★</button>`).join('')}</div><textarea id="rc" placeholder="Anything we should know? (optional)"></textarea><button id="rs">Send rating</button></div>`:''}
+ <div id="thanks"></div>
+ <div class="card"><b>Need help?</b><p class="small mut" style="margin:4px 0 8px">Tell us what is wrong. Our support team will call you back.</p>
+  <textarea id="ct" rows="3" placeholder="What is the problem? e.g. Camera 3 not showing at night"></textarea><input id="cp" type="tel" placeholder="Phone number to call back (optional)">
+  <button id="cs">Register complaint</button><a class="btn ghost" style="margin-top:8px" href="${wa}" target="_blank" rel="noopener">WhatsApp support</a></div>
+ ${D.projects.length?`<h2>Your installation</h2>${D.projects.map(p=>{const live=p.warrantyUntil&&p.warrantyUntil>=new Date().toISOString().slice(0,10);return `<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="chip ${p.handover?'ok':'warn'}">${p.handover?'Installed':esc(p.stage)}</span></div>
+  <div class="small mut">${p.visits} site visit${p.visits==1?'':'s'} completed${p.handover?' · handed over '+esc(fd(p.handover)):''}</div>${p.warrantyUntil?`<div class="small" style="margin-top:4px">Warranty ${live?'valid until':'ended on'} <b>${esc(fd(p.warrantyUntil))}</b></div>`:''}</div>`}).join('')}`:''}
+ ${D.rma.length?`<h2>Items sent for warranty</h2>${D.rma.map(r=>`<div class="card"><div class="row"><b>${esc(r.item)}</b><span class="chip ${cls(r.status)}">${esc(r.status)}</span></div><div class="small mut">${esc(r.no)}${r.sentOn?' · sent '+esc(fd(r.sentOn)):''}${r.expectedOn&&r.status==='Sent to company'?' · expected back '+esc(fd(r.expectedOn)):''}</div></div>`).join('')}`:''}
+ ${D.tickets.length?`<h2>Your complaints</h2>${D.tickets.map(t=>`<div class="card"><div class="row"><b>${esc(t.no)}</b><span class="chip ${cls(t.status)}">${esc(t.status)}</span></div><div class="small">${esc(t.issue)}</div><div class="small mut">${esc(fd(t.date))} · ${esc(t.cat)}</div></div>`).join('')}`:''}
+ ${D.jobs.length?`<h2>Service history</h2>${D.jobs.map(j=>`<div class="card"><div class="row"><b>${esc(fd(j.date))}</b><span class="chip ${cls(j.status)}">${esc(j.status)}</span></div><div class="small">${esc(j.title)}</div>${j.who.length?`<div class="small mut">Team: ${esc(j.who.join(', '))}</div>`:''}${j.note?`<div class="small" style="margin-top:4px">${esc(j.note)}</div>`:''}${j.status==='Completed'&&!j.rated&&!sessionStorage.getItem('r'+j.id)?`<a href="#rate=${esc(j.id)}" class="small">Rate this service</a>`:''}</div>`).join('')}`:''}
+ ${D.review?`<div class="card" style="text-align:center"><b>Happy with Hipzone?</b><p class="small mut">A Google review helps other families find us.</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">Write a Google review</a></div>`:''}
+ <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai</p>`;
+ let stars=0;const st=$('#st');if(st)st.onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;stars=+b.dataset.s;st.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.s<=stars))};
+ const rs=$('#rs');if(rs)rs.onclick=async()=>{if(!stars){alert('Tap the stars first');return}rs.disabled=true;try{await send({kind:'rating',job:rate,stars,comment:$('#rc').value.trim().slice(0,1000)});sessionStorage.setItem('r'+rate,1);history.replaceState(null,'',location.pathname+location.search);draw();
+  $('#thanks').innerHTML=`<div class="card" style="text-align:center"><b>Thank you!</b>${D.review?`<p class="small mut">Would you share it on Google too? It takes a minute.</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">Write a Google review</a>`:''}</div>`}catch(e){alert('Could not send. Please try again.');rs.disabled=false}};
+ $('#cs').onclick=async()=>{const t=$('#ct').value.trim();if(t.length<5){alert('Please describe the problem');return}$('#cs').disabled=true;try{await send({kind:'complaint',text:t.slice(0,1500),phone:$('#cp').value.replace(/\D/g,'').slice(0,13)});$('#ct').value='';$('#cs').textContent='Registered. We will call you soon.'}catch(e){alert('Could not send. Please WhatsApp us.');$('#cs').disabled=false}}}
+(async()=>{if(!tok||!window.firebase||!window.FIREBASE_CONFIG){$('#m').innerHTML='<div class="card">This link is not complete. Please ask Hipzone for your customer page link.</div>';return}
+ firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();
+ try{const s=await db.collection('portal').doc(tok).get();if(!s.exists){$('#m').innerHTML='<div class="card">This link has expired or is not valid. Please ask Hipzone for a new link.</div>';return}D={jobs:[],tickets:[],projects:[],rma:[],...s.data()};draw();addEventListener('hashchange',draw)}
+ catch(e){$('#m').innerHTML='<div class="card">Could not load. Check your internet and try again.</div>'}})();
+</script></body></html>

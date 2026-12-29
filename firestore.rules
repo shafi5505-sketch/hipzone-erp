@@ -38,6 +38,8 @@ service cloud.firestore {
       allow read: if internal();
       allow create: if internal();
       allow update, delete: if fin();
+      // Anyone on the team can create the customer page link
+      allow update: if internal() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['portal']);
     }
     match /projects/{id} {
       allow read: if internal() || (isStaff() && myEmail() in resource.data.get('team', []));
@@ -88,6 +90,28 @@ service cloud.firestore {
       allow update: if fin() || seesAll();
       allow delete: if isAdmin() || (internal() && resource.data.email == myEmail() && resource.data.status == 'Pending');
     }
+    // Warranty returns to manufacturers
+    match /rma/{id} {
+      allow read, create, update: if internal();
+      allow delete: if isAdmin();
+    }
+    // Customer page: readable only by someone who has the exact link (no listing)
+    match /portal/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if internal();
+    }
+    // Complaints and ratings sent from the customer page
+    match /portalReq/{id} {
+      allow create: if request.resource.data.token is string
+        && exists(/databases/$(database)/documents/portal/$(request.resource.data.token))
+        && request.resource.data.keys().hasOnly(['token', 'kind', 'text', 'phone', 'job', 'stars', 'comment', 'createdAt'])
+        && request.resource.data.kind in ['complaint', 'rating']
+        && (!('text' in request.resource.data) || request.resource.data.text.size() <= 1500)
+        && (!('comment' in request.resource.data) || request.resource.data.comment.size() <= 1000);
+      allow read, update: if internal();
+      allow delete: if isAdmin();
+    }
     match /pos/{id} {
       allow read: if internal();
       allow write: if fin() || seesAll();
@@ -97,7 +121,7 @@ service cloud.firestore {
     match /{collection}/{docId} {
       allow read, write: if isStaff()
         && me().role != 'external'
-        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves']);
+        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves', 'rma', 'portal', 'portalReq']);
     }
   }
 }
