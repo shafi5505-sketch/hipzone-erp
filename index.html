@@ -762,8 +762,12 @@ V.accrep=()=>{$('#title').textContent='Accounts reports';const b=balances();
 /* ---------- opening balances, lock, company ---------- */
 V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){$('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="card"><b>Only an Admin can open this page.</b><p class="mut small" style="margin:6px 0 0">You are signed in as ${esc(S.email)} with the role <b>${esc(S.me?.role||'unknown')}</b>. Sign out from More and sign in with the admin Gmail.</p></div>`;return}formOpen=true;const op=pAll('txns').filter(t=>t.type==='opening');const co=A.meta.company||{};
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts setup</h2>
- <div class="card"><b>Opening balances</b><p class="mut small" style="margin:4px 0 8px">Fill the Hipzone opening balance Excel file, then upload it here. ${op.length?`<b style="color:var(--amb)">${op.length} opening entries already exist. Delete them from the ledgers before loading again.</b>`:''}</p>
- <label class="f">Go-live date (balances as on this day)<input id="ob_date" type="date" value="${esc(today())}"></label><input type="file" id="ob_file" accept=".xlsx"><div id="ob_prev"></div>${A._obMsg?`<p style="color:var(--grn);font-weight:700" id="ob_done">${esc(A._obMsg)}</p>`:''}</div>
+ <div class="card"><b>Opening balances</b><p class="mut small" style="margin:4px 0 8px">Fill the Hipzone opening balance Excel file, then upload it here. You can load one section at a time. Rows already in the app are skipped.</p>
+ <label class="f">Go-live date (balances as on this day)<input id="ob_date" type="date" value="${esc(today())}"></label>
+ <label class="f">What are you importing?<select id="ob_sec"><option value="">Everything in the file</option>${OBSEC.map(x=>`<option value="${x.k}"${A._obSec===x.k?' selected':''}>${esc(x.t)}</option>`).join('')}</select></label>
+ <div id="ob_tpl" class="small" style="margin:-4px 0 8px"></div>
+ <div class="small" style="margin:0 0 8px;display:grid;gap:2px">${obStatus()}</div>
+ <input type="file" id="ob_file" accept=".xlsx"><div id="ob_prev"></div>${A._obMsg?`<p style="color:var(--grn);font-weight:700" id="ob_done">${esc(A._obMsg)}</p>`:''}</div>
  <div class="card"><b>File uploads</b><p class="mut small" style="margin:4px 0 8px">Switch on after Firebase Storage is set up (Blaze plan). Until then, documents are saved as links.</p><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="st_on" ${A.meta.storageOn?'checked':''} style="width:22px;min-height:22px">Allow photo and file uploads</label></div>
  <div class="card"><b>Customer page</b><label class="f">Google review link<input id="rv_u" value="${esc(A.meta.reviewUrl||'')}" placeholder="https://g.page/r/... (from Google Business Profile → Ask for reviews)"></label><label class="f">Support WhatsApp number<input id="rv_p" value="${esc(A.meta.supportPhone||'919496668458')}"></label><button class="ghost" id="rv_go">Save</button>
  <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px"><b>Common link for all customers</b><p class="small mut" style="margin:4px 0 8px">Send this one link to anyone. The customer logs in with an OTP to their phone and sees only their own page. Unknown numbers can still register a complaint.</p>
@@ -776,49 +780,81 @@ V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){$('#view').innerHTM
  const pcs=$('#pc_sync');if(pcs)pcs.onclick=async()=>{pcs.disabled=true;pcs.textContent='Updating…';const n=await portalSyncAll(true);pcs.textContent=`Done · ${n||0} customers`};
  $('#rv_go').onclick=async()=>{await saveDoc('meta','acc',{reviewUrl:$('#rv_u').value.trim(),supportPhone:digits($('#rv_p').value)});toast('Saved')};
  $('#lk_go').onclick=async()=>{await saveDoc('meta','acc',{lockDate:$('#lk').value});toast('Saved')};
+ const obs=$('#ob_sec'),obt=$('#ob_tpl');const drT=()=>{obt.innerHTML=obs.value?`<a href="#" id="ob_tdl">Download the ${esc(OBSEC.find(x=>x.k===obs.value).t)} sheet</a>`:'Leave this on “Everything” to load the full opening balance file.';const a=$('#ob_tdl');if(a)a.onclick=e=>{e.preventDefault();obTemplate(obs.value)}};obs.onchange=()=>{A._obSec=obs.value;$('#ob_prev').innerHTML='';drT()};drT();
  $('#co_go').onclick=async()=>{await saveDoc('meta','acc',{company:{gstin:$('#co_g').value.trim(),address:$('#co_a').value.trim(),bank:$('#co_b').value.trim()}});toast('Saved')};
  $('#ob_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(!window.XLSX){toast('Excel reader did not load. Check internet and reload.');return}
   try{const wb=XLSX.read(await file.arrayBuffer());const sh=n=>{const s=wb.Sheets[n];return s?XLSX.utils.sheet_to_json(s,{range:2,defval:''}):[]};
-   const data={acc:sh('Bank & Cash'),cust:sh('Customers'),vend:sh('Vendors'),inv:sh('Inventory'),sal:sh('Salary due'),co:sh('Group companies'),bk:sh('Assets & loans'),ex:sh('Existing customers')};
+   const data={acc:sh('Bank & Cash'),cust:sh('Customers'),vend:sh('Vendors'),inv:sh('Inventory'),sal:sh('Salary due'),co:sh('Group companies'),bk:sh('Assets & loans'),ex:sh('Existing customers'),lead:sh('Leads')};
+   const sec=$('#ob_sec').value;A._obSec=sec;if(sec){Object.keys(data).forEach(k=>{if(k!==sec)data[k]=[]});if(!wb.Sheets[OBSEC.find(x=>x.k===sec).sh]&&wb.SheetNames.length===1)data[sec]=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{range:2,defval:''})}
    const clean=a=>a.filter(r=>Object.values(r).some(v=>String(v).trim()!==''));Object.keys(data).forEach(k=>data[k]=clean(data[k]));A._ob=data;
-   $('#ob_prev').innerHTML=`<p>${data.acc.length} bank/cash rows · ${data.cust.length} customer projects · ${data.vend.length} vendors · ${data.inv.length} items · ${data.sal.length} salary rows · ${data.co.length} group company rows · ${data.bk.length} asset / loan rows · ${data.ex.length} existing customers</p><button class="pri" id="ob_go" style="width:100%">Load opening balances</button><p id="ob_msg" class="mut"></p>`;
+   $('#ob_prev').innerHTML=`<p>${data.acc.length} bank/cash rows · ${data.cust.length} customer projects · ${data.vend.length} vendors · ${data.inv.length} items · ${data.sal.length} salary rows · ${data.co.length} group company rows · ${data.bk.length} asset / loan rows · ${data.ex.length} existing customers · ${data.lead.length} leads</p>${Object.values(data).every(a=>!a.length)?'<p style="color:var(--red)">Nothing to import in this file for the chosen section. Check the sheet name and that headings are on row 3.</p>':''}<button class="pri" id="ob_go" style="width:100%">Load opening balances</button><p id="ob_msg" class="mut"></p>`;
    $('#ob_go').onclick=()=>loadOpening()}catch(err){toast('Could not read the file: '+err.message)}}};
+const OBSEC=[
+ {k:'acc',sh:'Bank & Cash',t:'Bank & cash balances',h:['Account','Balance (₹)','Notes']},
+ {k:'cust',sh:'Customers',t:'Customers with money due (projects)',h:['Customer name','Phone','Project name','Order value (₹)','Received so far (₹)','Status (Ongoing / Completed)','Installed on','Warranty years']},
+ {k:'ex',sh:'Existing customers',t:'Existing customers (customer database)',h:['Customer name','Phone','Place','Systems installed','Installed on','Warranty years','C/o','Site type','Status','Warranty status','Check number','Notes']},
+ {k:'lead',sh:'Leads',t:'Leads / enquiries',h:['Name','Phone','Place','Services','Source','Owner','Notes']},
+ {k:'vend',sh:'Vendors',t:'Vendors (what we owe)',h:['Vendor name','Phone','GSTIN','Credit days','Amount we owe (₹)','Oldest bill due date']},
+ {k:'sal',sh:'Salary due',t:'Salary pending',h:['Employee name','Monthly salary (₹)','Salary still due (₹)']},
+ {k:'inv',sh:'Inventory',t:'Stock / inventory',h:['Item code','Item name','Category','Unit','Quantity','Cost per unit (₹)','Reorder at']},
+ {k:'bk',sh:'Assets & loans',t:'Assets, loans & capital',h:['Type','Name','Amount (₹)','Monthly payment (₹)','Notes']},
+ {k:'co',sh:'Group companies',t:'Group companies (Strive, Aqua)',h:['Company','Balance (₹)','Notes']}];
+function obStatus(){const op=pAll('txns').filter(t=>t.type==='opening'),L=t=>(t.lines||[]).map(l=>l.a).join(' ');
+ const c={acc:op.filter(t=>/bank:|cash:/.test(L(t))).length,cust:op.filter(t=>/cust:/.test(L(t))).length+pAll('projects').filter(x=>x.opening).length,
+  ex:pAll('projects').filter(x=>x.existing).length,lead:[...(S.leads?.values?.()||[])].filter(l=>l.imported).length,vend:op.filter(t=>/vend:/.test(L(t))).length,sal:op.filter(t=>/emp:/.test(L(t))).length,
+  inv:pAll('items').length,bk:op.filter(t=>/asset:|loan:|capital:/.test(L(t))).length,co:op.filter(t=>/co:/.test(L(t))).length};
+ return OBSEC.map(x=>`<div>${c[x.k]?'✅':'⬜'} ${esc(x.t)}${c[x.k]?` <span class="mut">· ${c[x.k]} already in</span>`:''}</div>`).join('')}
+function obTemplate(k){const x=OBSEC.find(y=>y.k===k);if(!x||!window.XLSX)return;
+ const ws=XLSX.utils.aoa_to_sheet([['Hipzone · '+x.t],['Fill from row 4. Do not change the headings. Rows already in the app are skipped.'],x.h]);ws['!cols']=x.h.map(h=>({wch:Math.max(14,h.length+2)}));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,x.sh);XLSX.writeFile(wb,'Hipzone '+x.sh.replace(/[^A-Za-z ]/g,'')+'.xlsx')}
 const xlDate=v=>{if(v===''||v==null)return'';if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+v*864e5);return d.toISOString().slice(0,10)}
  const t=String(v).trim(),m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return/^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,10):''};
 async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg=$('#ob_msg');$('#ob_go').disabled=true;let n=0;const num=v=>+String(v).replace(/[^0-9.\-]/g,'')||0;
  const userBy=name=>[...S.users.entries()].find(([e,u])=>(u.name||'').toLowerCase()===String(name).trim().toLowerCase()||e===String(name).trim().toLowerCase());
  const P=(l)=>post({type:'opening',date,note:'Opening balance',...l},1).then(x=>{if(x)n++;msg.textContent='Saving… '+n});
+ const OP=pAll('txns').filter(t=>t.type==='opening'),has=fn=>OP.some(t=>(t.lines||[]).some(l=>fn(l.a)));let skip=0;
  for(const r of d.acc){const nm=String(r['Account']).trim().toLowerCase(),v=num(r['Balance (₹)']);if(!v)continue;let a='';
   if(nm.includes('sib'))a='bank:sib';else if(nm.includes('hdfc'))a='bank:hdfc';else if(nm.includes('office'))a='cash:office';else{const u=userBy(String(r['Account']).replace(/^cash\s*[-·:]?\s*/i,''));if(u)a='cash:'+u[0]}
-  if(!a){msg.textContent='Skipped unknown account: '+r['Account'];continue}await P({lines:[{a,dr:v>0?v:0,cr:v<0?-v:0},{a:'open',dr:v<0?-v:0,cr:v>0?v:0}]})}
+  if(!a){msg.textContent='Skipped unknown account: '+r['Account'];continue}if(has(x=>x===a)){skip++;continue}await P({lines:[{a,dr:v>0?v:0,cr:v<0?-v:0},{a:'open',dr:v<0?-v:0,cr:v>0?v:0}]})}
  for(const r of d.vend){const nm=String(r['Vendor name']).trim();if(!nm)continue;let p=pAll('parties').find(x=>x.kind==='vendor'&&x.name.toLowerCase()===nm.toLowerCase())?.id;
   if(!p){p=fs.collection('parties').doc().id;await saveDoc('parties',p,{name:nm,phone:digits(r['Phone']),gstin:String(r['GSTIN']||''),creditDays:num(r['Credit days'])||30,kind:'vendor',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(p,{id:p,name:nm,kind:'vendor'})}
-  const v=num(r['Amount we owe (₹)']);if(v)await P({party:p,due:xlDate(r['Oldest bill due date']),lines:[{a:'open',dr:v},{a:'vend:'+p,cr:v}]})}
+  const v=num(r['Amount we owe (₹)']);if(v&&has(x=>x==='vend:'+p)){skip++;continue}if(v)await P({party:p,due:xlDate(r['Oldest bill due date']),lines:[{a:'open',dr:v},{a:'vend:'+p,cr:v}]})}
  for(const r of d.cust){const nm=String(r['Customer name']).trim();if(!nm)continue;const ph=digits(r['Phone']);let c=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||x.name.toLowerCase()===nm.toLowerCase()))?.id;
   if(!c){c=fs.collection('parties').doc().id;await saveDoc('parties',c,{name:nm,phone:ph,kind:'customer',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(c,{id:c,name:nm,kind:'customer'})}
   const val=num(r['Order value (₹)']),rec=num(r['Received so far (₹)']),st=String(r['Status (Ongoing / Completed)']).toLowerCase().startsWith('c')?'Completed':'Ongoing';
-  const inst=xlDate(r['Installed on']),wy=num(r['Warranty years'])||1;
+  const inst=xlDate(r['Installed on']),wy=num(r['Warranty years'])||1;if(pAll('projects').some(x=>x.opening&&x.cust===c&&x.name===String(r['Project name']||nm))){skip++;continue}
   const pdoc={code:nextProj(),name:String(r['Project name']||nm),type:'quick',cust:c,custName:nm,custPhone:ph,value:val,status:st,start:inst||date,warrantyYears:wy,team:[],by:S.email,createdAt:Date.now(),opening:true,
    ...(st==='Completed'?{existing:true,handover:inst,stage:warrantyStage(inst,wy),stageAt:today()}:{stage:'Installation',stageAt:today()})};
   const pid=fs.collection('projects').doc().id;await saveDoc('projects',pid,pdoc);if(LOCAL)A.projects.set(pid,{...pdoc,id:pid});
   const bal=st==='Completed'?val-rec:-rec;if(bal)await P({party:c,project:pid,recv:rec,lines:[{a:'cust:'+c,dr:bal>0?bal:0,cr:bal<0?-bal:0},{a:'open',dr:bal<0?-bal:0,cr:bal>0?bal:0}]})}
- for(const r of (d.ex||[])){const nm=String(r['Customer name']).trim();if(!nm||/^example/i.test(nm))continue;const ph=digits(r['Phone']);
-  let c=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||x.name.toLowerCase()===nm.toLowerCase()))?.id;
-  if(!c){c=fs.collection('parties').doc().id;await saveDoc('parties',c,{name:nm,phone:ph,kind:'customer',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(c,{id:c,name:nm,phone:ph,kind:'customer'})}
-  if(pAll('projects').some(x=>x.cust===c&&x.status!=='Cancelled'))continue;
-  if(await existingProject({cust:c,custName:nm,custPhone:ph,site:String(r['Place']||''),systems:String(r['Systems installed']||''),installedOn:xlDate(r['Installed on']),warrantyYears:num(r['Warranty years'])||1})){n++;msg.textContent='Saving… '+n}}
+ const careBy=v=>{const t=String(v||'').trim().toLowerCase();if(!t)return S.email;const u=[...S.users.entries()].find(([e,u])=>e===t||(u.name||'').toLowerCase()===t||(u.name||'').toLowerCase().split(' ')[0]===t);return u?u[0]:String(v).trim()};
+ const siteT=v=>{const t=String(v||'').trim().toLowerCase();return SITETYPES.find(x=>x.toLowerCase()===t)||(t?'Other':'')};
+ let exN=0;for(const r of (d.ex||[])){const nm=String(r['Customer name']).trim();if(!nm||/^example/i.test(nm))continue;const ph=digits(r['Phone']),place=String(r['Place']||'').trim(),sys=String(r['Systems installed']||'').trim()||'Existing installation';
+  const chk=/^y/i.test(String(r['Check number']||'')),ongo=/^o|progress/i.test(String(r['Status']||'')),wst=String(r['Warranty status']||'').trim();
+  let c=pAll('parties').find(x=>x.kind==='customer'&&(ph?x.phone===ph:x.name.toLowerCase()===nm.toLowerCase()))?.id;
+  if(!c){c=fs.collection('parties').doc().id;const pd={name:nm,phone:ph,kind:'customer',state:'Kerala',address:place,createdAt:Date.now(),imported:'customer-db',...(chk?{phoneCheck:true,note:'Check phone number'}:{})};await saveDoc('parties',c,pd);if(LOCAL)A.parties.set(c,{id:c,...pd})}
+  if(pAll('projects').some(x=>x.cust===c&&x.status!=='Cancelled'&&(x.site||'').toLowerCase()===place.toLowerCase())){skip++;continue}
+  const co=careBy(r['C/o']),stt=siteT(r['Site type']);
+  if(ongo){const pid=fs.collection('projects').doc().id,pdoc={code:nextProj(),name:sys,type:'quick',cust:c,custName:nm,custPhone:ph,site:place,siteType:stt,careOf:co,status:'Ongoing',stage:'Installation',stageAt:today(),start:date,warrantyYears:1,team:[],by:S.email,createdAt:Date.now(),opening:true,importRef:'customer-db'};
+   await saveDoc('projects',pid,pdoc);if(LOCAL)A.projects.set(pid,{...pdoc,id:pid});exN++;n++;msg.textContent='Saving… '+n;continue}
+  if(await existingProject({cust:c,custName:nm,custPhone:ph,site:place,systems:sys,installedOn:xlDate(r['Installed on']),warrantyYears:num(r['Warranty years'])||1,careOf:co,siteType:stt,warrantyNote:wst||'Not known',phoneCheck:chk,importRef:'customer-db'})){exN++;n++;msg.textContent='Saving… '+n}}
+ for(const r of (d.lead||[])){const nm=String(r['Name']).trim();if(!nm)continue;const ph=digits(r['Phone']);
+  if([...(S.leads?.values?.()||[])].some(l=>(ph&&digits(l.phone)===ph)||l.name.toLowerCase()===nm.toLowerCase())){skip++;continue}
+  const src=String(r['Source']||'').trim(),id=fs.collection('leads').doc().id,ld={name:nm,phone:ph,place:String(r['Place']||''),district:'',services:String(r['Services']||'').split(/[,&\/]/).map(x=>x.trim()).filter(Boolean),source:SOURCES.includes(src)?src:'Other',sourceRef:'',details:String(r['Notes']||''),
+   stage:'New',owner:careBy(r['Owner']),next:'',date:today(),createdAt:Date.now(),by:S.email,archived:false,lostReason:'',imported:true,log:[{t:Date.now(),by:S.email,type:'note',text:'Imported from the old customer database'}]};
+  if(await saveLead(id,ld)){n++;msg.textContent='Saving… '+n;if(LOCAL)S.leads.set(id,{...ld,id})}}
  let stockVal=0;for(const r of d.inv){const nm=String(r['Item name']).trim();if(!nm)continue;const q=num(r['Quantity']),c=num(r['Cost per unit (₹)']);stockVal+=q*c;
-  const ex=findItem(String(r['Item code']||''),nm);await saveItem(ex?ex.id:fs.collection('products').doc().id,{name:nm,code:String(r['Item code']||ex?.code||''),unit:String(r['Unit']||'Nos'),cat:String(r['Category']||''),qty:q,cost:c,reorder:num(r['Reorder at'])},!ex)}
+  const ex=findItem(String(r['Item code']||''),nm);if(ex&&has(x=>x==='stock')){skip++;stockVal-=q*c;continue}await saveItem(ex?ex.id:fs.collection('products').doc().id,{name:nm,code:String(r['Item code']||ex?.code||''),unit:String(r['Unit']||'Nos'),cat:String(r['Category']||''),qty:q,cost:c,reorder:num(r['Reorder at'])},!ex)}
  if(stockVal)await P({lines:[{a:'stock',dr:stockVal},{a:'open',cr:stockVal}]});
  for(const r of d.sal){const u=userBy(r['Employee name']);if(!u){msg.textContent='Skipped (not in Team): '+r['Employee name'];continue}
-  if(num(r['Monthly salary (₹)']))await saveDoc('users',u[0],{salary:num(r['Monthly salary (₹)'])});const v=num(r['Salary still due (₹)']);if(v)await P({emp:u[0],lines:[{a:'open',dr:v},{a:'emp:'+u[0],cr:v}]})}
- for(const r of d.co){const nm=String(r['Company']).toLowerCase(),v=num(r['Balance (₹)']);const a=nm.includes('strive')?'co:strive':nm.includes('aqua')?'co:aqua':'';if(!a||!v)continue;
+  if(num(r['Monthly salary (₹)']))await saveDoc('users',u[0],{salary:num(r['Monthly salary (₹)'])});const v=num(r['Salary still due (₹)']);if(v&&has(x=>x==='emp:'+u[0])){skip++;continue}if(v)await P({emp:u[0],lines:[{a:'open',dr:v},{a:'emp:'+u[0],cr:v}]})}
+ for(const r of d.co){const nm=String(r['Company']).toLowerCase(),v=num(r['Balance (₹)']);const a=nm.includes('strive')?'co:strive':nm.includes('aqua')?'co:aqua':'';if(!a||!v)continue;if(has(x=>x===a)){skip++;continue}
   await P({lines:[{a,dr:v>0?v:0,cr:v<0?-v:0},{a:'open',dr:v<0?-v:0,cr:v>0?v:0}]})}
  for(const r of d.bk||[]){const ty=String(r['Type']).toLowerCase(),nm=String(r['Name']).trim(),v=num(r['Amount (₹)']);if(!nm||!v)continue;
   const k=ty.startsWith('asset')||ty.startsWith('fixed')?'asset':ty.startsWith('cap')||ty.startsWith('partner')?'capital':ty.startsWith('loan')||ty.startsWith('invest')?'loan':'';if(!k){msg.textContent='Skipped unknown type: '+r['Type'];continue}
   let id=pAll('parties').find(x=>x.kind===k&&x.name.toLowerCase()===nm.toLowerCase())?.id;if(!id){id=fs.collection('parties').doc().id;await saveDoc('parties',id,{name:nm,kind:k,monthly:num(r['Monthly payment (₹)']),note:String(r['Notes']||''),createdAt:Date.now()});if(LOCAL)A.parties.set(id,{id,name:nm,kind:k,monthly:num(r['Monthly payment (₹)'])})}
-  const a=BOOKK[k][0]+':'+id;await P({party:id,lines:k==='asset'?[{a,dr:v},{a:'open',cr:v}]:[{a:'open',dr:v},{a,cr:v}]})}
- A._obMsg=`Done: ${n} opening entries loaded.`;A._ob=null;toast('Opening balances loaded');formOpen=false;V.accset()}
+  const a=BOOKK[k][0]+':'+id;if(has(x=>x===a)){skip++;continue}await P({party:id,lines:k==='asset'?[{a,dr:v},{a:'open',cr:v}]:[{a:'open',dr:v},{a,cr:v}]})}
+ A._obMsg=`Done: ${n} saved`+(skip?`, ${skip} skipped (already in the app)`:'')+'.';A._ob=null;toast('Opening balances loaded');formOpen=false;V.accset()}
 
 /* ================= PROJECTS & FIELD WORK ================= */
 const PSTAGES={project:['Consultation','Drawing','Site inspections','Material','Installation','Testing & handover','Warranty','Closed'],quick:['Material','Installation','Testing & handover','Warranty','Closed']};
