@@ -69,7 +69,7 @@ function loginForm(){$('#hi').textContent='Welcome';
   $('#sendc').disabled=true;$('#sendc').textContent='Sending…';
   try{if(!rv){rv=new firebase.auth.RecaptchaVerifier('rc',{size:'invisible'},window.PAPP);}conf=await au.signInWithPhoneNumber(ph,rv);
    $('#cw').style.display='block';$('#sendc').style.display='none';$('#code').focus()}
-  catch(e){console.log(e);err(e.code==='auth/too-many-requests'?'Too many tries. Please wait and try again later.':e.code==='auth/invalid-phone-number'?'This number does not look right.':'Could not send the code. Please try again.');$('#sendc').disabled=false;$('#sendc').textContent='Send OTP';try{rv.clear()}catch(x){}rv=null;$('#rc').innerHTML=''}};
+  catch(e){console.log(e);err(e.code==='auth/too-many-requests'?'Too many tries. Please wait and try again later.':e.code==='auth/invalid-phone-number'?'This number does not look right.':'Could not send the code. Please try again. ('+(e.code||e.message||'error').replace('auth/','')+')');$('#sendc').disabled=false;$('#sendc').textContent='Send OTP';try{rv.clear()}catch(x){}rv=null;$('#rc').innerHTML=''}};
  $('#ver').onclick=async()=>{err('');const c=$('#code').value.replace(/\D/g,'');if(c.length!==6){err('Enter the 6-digit code');return}
   $('#ver').disabled=true;try{await conf.confirm(c)}catch(e){err('Wrong or expired code');$('#ver').disabled=false}};
  $('#again').onclick=e=>{e.preventDefault();loginForm()}}
