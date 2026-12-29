@@ -1,0 +1,6 @@
+:HL["/hipzone-erp/quote/_next/static/chunks/37d6-_w56tvv-.css","style"]
+4:[["children",{"s":"__PAGE__","h":160}]]
+3:[["children",{"s":{"n":"id","t":"d","k":"preview","s":["edit","new"]},"h":96,"c":"$Q4"}]]
+2:[["children",{"s":"quotations","h":96,"c":"$Q3"}]]
+1:[["children",{"s":"(dashboard)","h":96,"c":"$Q2"}]]
+0:{"b":"yWZ1HXahWSKGYftNaMIuV","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
