@@ -22,7 +22,10 @@ service cloud.firestore {
     match /leads/{leadId} {
       allow read: if seesAll() || (isStaff() && resource.data.owner == myEmail());
       allow create: if seesAll() || (isStaff() && request.resource.data.owner == myEmail());
-      allow update: if seesAll() || (isStaff() && resource.data.owner == myEmail());
+      allow update: if seesAll() || (isStaff() && resource.data.owner == myEmail())
+        // field staff may add one timeline line (site visit done) and nothing else
+        || (internal() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['log'])
+            && request.resource.data.log.size() == resource.data.get('log', []).size() + 1);
       allow delete: if isAdmin();
     }
 
@@ -76,8 +79,12 @@ service cloud.firestore {
     // Field work: visits, inspections and meetings
     match /visits/{id} {
       allow read: if internal() || (isStaff() && myEmail() in resource.data.get('who', []));
-      allow create: if fin() || seesAll();
-      allow update: if fin() || seesAll() || (isStaff() && myEmail() in resource.data.get('who', []));
+      allow create: if fin() || seesAll()
+        // sales can raise a site visit request from CRM; a manager assigns it
+        || (internal() && request.resource.data.status == 'request' && request.resource.data.by == myEmail());
+      allow update: if fin() || seesAll() || (isStaff() && myEmail() in resource.data.get('who', []))
+        || (internal() && resource.data.status == 'request' && resource.data.by == myEmail()
+            && request.resource.data.status in ['request', 'cancelled'] && request.resource.data.by == myEmail());
       allow delete: if fin() || seesAll();
     }
     // Project documents (drawings, quotations, photos)
@@ -118,8 +125,22 @@ service cloud.firestore {
       allow list: if false;
       allow write: if internal();
     }
+    // Phone index for the common customer link: a customer signed in by OTP may read only their own number
+    match /portalPhone/{phone} {
+      allow get: if request.auth != null && request.auth.token.phone_number == phone;
+      allow list: if false;
+      allow write: if internal();
+    }
     // Complaints and ratings sent from the customer page
     match /portalReq/{id} {
+      // a number we do not know yet, verified by OTP
+      allow create: if request.auth != null && request.auth.token.phone_number is string
+        && request.resource.data.authPhone == request.auth.token.phone_number
+        && request.resource.data.keys().hasOnly(['kind', 'authPhone', 'name', 'place', 'text', 'createdAt'])
+        && request.resource.data.kind == 'complaint'
+        && request.resource.data.text is string && request.resource.data.text.size() <= 1500
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && (!('place' in request.resource.data) || request.resource.data.place.size() <= 120);
       allow create: if request.resource.data.token is string
         && exists(/databases/$(database)/documents/portal/$(request.resource.data.token))
         && request.resource.data.keys().hasOnly(['token', 'kind', 'text', 'phone', 'job', 'stars', 'comment', 'createdAt'])
@@ -145,7 +166,7 @@ service cloud.firestore {
     match /{collection}/{docId} {
       allow read, write: if isStaff()
         && me().role != 'external'
-        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves', 'rma', 'portal', 'portalReq', 'products', 'quotations', 'settings', 'pushTokens']);
+        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves', 'rma', 'portal', 'portalReq', 'products', 'quotations', 'settings', 'pushTokens', 'portalPhone']);
     }
   }
 }

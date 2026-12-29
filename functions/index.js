@@ -48,6 +48,11 @@ const jobText = v => [v.title || v.purpose || 'Job', v.custName, [v.date, v.time
 // New job: tell the people assigned (not the person who made it)
 exports.jobAssigned = onDocumentCreated('visits/{id}', async e => {
   const v = e.data && e.data.data(); if (!v) return;
+  if (v.status === 'request') {
+    const list = await staff();
+    await notify(managers(list).filter(x => x !== v.by), 'Site visit to assign', [v.custName, v.date, v.site].filter(Boolean).join(' · '), 'jobs');
+    return;
+  }
   const who = (v.who || []).filter(x => x !== v.by);
   await notify(who, 'New job for you', jobText(v), 'job=' + e.params.id);
 });

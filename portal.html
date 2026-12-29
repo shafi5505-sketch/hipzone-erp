@@ -13,6 +13,8 @@ h2{font-size:16px;margin:18px 4px 6px}.mut{color:var(--mut)}.small{font-size:13p
 .ok{background:#e3f4ea;color:var(--grn)}.warn{background:#fdf0d8;color:#8a5a00}.bad{background:#fbe5e2;color:var(--red)}
 button,.btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16px;background:var(--gold);color:var(--navy);width:100%;cursor:pointer;text-decoration:none;display:block;text-align:center}
 .ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0;background:#fff}
+.ph{display:grid;grid-template-columns:96px 1fr;gap:8px}
 textarea,input{font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0}
 .stars{display:flex;gap:6px;justify-content:center;margin:10px 0}.stars button{width:auto;font-size:34px;background:none;padding:0 4px;color:#d3d7e0}.stars button.on{color:var(--gold)}
 .row{display:flex;justify-content:space-between;gap:8px}
@@ -20,12 +22,13 @@ textarea,input{font:inherit;width:100%;border:1px solid var(--line);border-radiu
 <header><img src="logo-light.png" alt="Hipzone Automation" onerror="this.style.display='none'"><h1 id="hi">Welcome</h1><p>Your Hipzone service page</p></header>
 <main id="m"><p class="mut">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fd=d=>d?new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
-const tok=new URLSearchParams(location.search).get('t')||'';let D=null,db=null;
+let tok=new URLSearchParams(location.search).get('t')||'';let D=null,db=null,au=null,conf=null;
 function cls(s){return /Completed|Resolved|Closed|Given to customer/.test(s)?'ok':/Rejected|Declined/.test(s)?'bad':'warn'}
 async function send(d){await db.collection('portalReq').add({token:tok,createdAt:Date.now(),...d})}
 function draw(){const rate=(location.hash.match(/rate=([\w-]+)/)||[])[1];const job=rate&&D.jobs.find(j=>j.id===rate);
@@ -43,13 +46,52 @@ function draw(){const rate=(location.hash.match(/rate=([\w-]+)/)||[])[1];const j
  ${D.tickets.length?`<h2>Your complaints</h2>${D.tickets.map(t=>`<div class="card"><div class="row"><b>${esc(t.no)}</b><span class="chip ${cls(t.status)}">${esc(t.status)}</span></div><div class="small">${esc(t.issue)}</div><div class="small mut">${esc(fd(t.date))} · ${esc(t.cat)}</div></div>`).join('')}`:''}
  ${D.jobs.length?`<h2>Service history</h2>${D.jobs.map(j=>`<div class="card"><div class="row"><b>${esc(fd(j.date))}</b><span class="chip ${cls(j.status)}">${esc(j.status)}</span></div><div class="small">${esc(j.title)}</div>${j.who.length?`<div class="small mut">Team: ${esc(j.who.join(', '))}</div>`:''}${j.note?`<div class="small" style="margin-top:4px">${esc(j.note)}</div>`:''}${j.status==='Completed'&&!j.rated&&!sessionStorage.getItem('r'+j.id)?`<a href="#rate=${esc(j.id)}" class="small">Rate this service</a>`:''}</div>`).join('')}`:''}
  ${D.review?`<div class="card" style="text-align:center"><b>Happy with Hipzone?</b><p class="small mut">A Google review helps other families find us.</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">Write a Google review</a></div>`:''}
- <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai</p>`;
+ <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai${au&&au.currentUser?' · <a href="#" id="so">Log out</a>':''}</p>`;
+ const so=$('#so');if(so)so.onclick=async e=>{e.preventDefault();await au.signOut();location.href=location.pathname};
  let stars=0;const st=$('#st');if(st)st.onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;stars=+b.dataset.s;st.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.s<=stars))};
  const rs=$('#rs');if(rs)rs.onclick=async()=>{if(!stars){alert('Tap the stars first');return}rs.disabled=true;try{await send({kind:'rating',job:rate,stars,comment:$('#rc').value.trim().slice(0,1000)});sessionStorage.setItem('r'+rate,1);history.replaceState(null,'',location.pathname+location.search);draw();
   $('#thanks').innerHTML=`<div class="card" style="text-align:center"><b>Thank you!</b>${D.review?`<p class="small mut">Would you share it on Google too? It takes a minute.</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">Write a Google review</a>`:''}</div>`}catch(e){alert('Could not send. Please try again.');rs.disabled=false}};
  $('#cs').onclick=async()=>{const t=$('#ct').value.trim();if(t.length<5){alert('Please describe the problem');return}$('#cs').disabled=true;try{await send({kind:'complaint',text:t.slice(0,1500),phone:$('#cp').value.replace(/\D/g,'').slice(0,13)});$('#ct').value='';$('#cs').textContent='Registered. We will call you soon.'}catch(e){alert('Could not send. Please WhatsApp us.');$('#cs').disabled=false}}}
-(async()=>{if(!tok||!window.firebase||!window.FIREBASE_CONFIG){$('#m').innerHTML='<div class="card">This link is not complete. Please ask Hipzone for your customer page link.</div>';return}
- firebase.initializeApp(window.FIREBASE_CONFIG);db=firebase.firestore();
- try{const s=await db.collection('portal').doc(tok).get();if(!s.exists){$('#m').innerHTML='<div class="card">This link has expired or is not valid. Please ask Hipzone for a new link.</div>';return}D={jobs:[],tickets:[],projects:[],rma:[],...s.data()};draw();addEventListener('hashchange',draw)}
- catch(e){$('#m').innerHTML='<div class="card">Could not load. Check your internet and try again.</div>'}})();
+const CC=[['91','India +91'],['971','UAE +971'],['974','Qatar +974'],['966','Saudi +966'],['968','Oman +968'],['965','Kuwait +965'],['973','Bahrain +973']];
+const msg=h=>{$('#m').innerHTML=`<div class="card">${h}</div>`};
+async function openPage(t){tok=t;const s=await db.collection('portal').doc(t).get();if(!s.exists){msg('Your page is being prepared. Please try again in a little while, or WhatsApp us.');return false}
+ D={jobs:[],tickets:[],projects:[],rma:[],...s.data()};draw();addEventListener('hashchange',draw);return true}
+function loginForm(){$('#hi').textContent='Welcome';
+ $('#m').innerHTML=`<div class="card"><b>Log in with your phone</b><p class="small mut" style="margin:4px 0 8px">Use the number you gave Hipzone. We will send a one-time code by SMS.</p>
+ <div class="ph"><select id="cc">${CC.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select><input id="pn" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Mobile number"></div>
+ <button id="sendc">Send OTP</button><div id="rc"></div>
+ <div id="cw" style="display:none;margin-top:10px"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"><button id="ver">Verify and open</button><a href="#" id="again" class="small" style="display:block;text-align:center;margin-top:8px">Change number</a></div>
+ <p class="small mut" id="err" style="color:var(--red)"></p></div>
+ <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai</p>`;
+ const err=t=>{$('#err').textContent=t};let rv=null;
+ $('#sendc').onclick=async()=>{err('');let n=$('#pn').value.replace(/\D/g,'').replace(/^0+/,'');const cc=$('#cc').value;if(n.startsWith(cc)&&n.length>10)n=n.slice(cc.length);
+  if(n.length<7||n.length>11){err('Check the mobile number');return}const ph='+'+cc+n;
+  $('#sendc').disabled=true;$('#sendc').textContent='Sending…';
+  try{if(!rv){rv=new firebase.auth.RecaptchaVerifier('rc',{size:'invisible'},window.PAPP);}conf=await au.signInWithPhoneNumber(ph,rv);
+   $('#cw').style.display='block';$('#sendc').style.display='none';$('#code').focus()}
+  catch(e){console.log(e);err(e.code==='auth/too-many-requests'?'Too many tries. Please wait and try again later.':e.code==='auth/invalid-phone-number'?'This number does not look right.':'Could not send the code. Please try again.');$('#sendc').disabled=false;$('#sendc').textContent='Send OTP';try{rv.clear()}catch(x){}rv=null;$('#rc').innerHTML=''}};
+ $('#ver').onclick=async()=>{err('');const c=$('#code').value.replace(/\D/g,'');if(c.length!==6){err('Enter the 6-digit code');return}
+  $('#ver').disabled=true;try{await conf.confirm(c)}catch(e){err('Wrong or expired code');$('#ver').disabled=false}};
+ $('#again').onclick=e=>{e.preventDefault();loginForm()}}
+async function afterLogin(u){const ph=u.phoneNumber;$('#m').innerHTML='<p class="mut">Loading…</p>';
+ let list=[];try{const s=await db.collection('portalPhone').doc(ph).get();if(s.exists)list=s.data().list||[]}catch(e){console.log(e)}
+ if(list.length===1){await openPage(list[0].t);return}
+ if(list.length>1){$('#hi').textContent='Choose your site';$('#m').innerHTML=list.map((x,i)=>`<button class="ghost" style="margin:8px 0" data-i="${i}">${esc(x.name)}</button>`).join('');
+  $('#m').onclick=e=>{const b=e.target.closest('[data-i]');if(b){$('#m').onclick=null;openPage(list[+b.dataset.i].t)}};return}
+ unknown(ph)}
+function unknown(ph){$('#hi').textContent='Welcome';
+ $('#m').innerHTML=`<div class="card"><b>We could not find ${esc(ph)}</b><p class="small mut" style="margin:4px 0 8px">Maybe the system was registered in another family member's number. Tell us what is wrong and our team will call you on this number.</p>
+ <input id="un" placeholder="Your name"><input id="up" placeholder="Place / site"><textarea id="ut" rows="3" placeholder="What is the problem? e.g. Gate not opening"></textarea><button id="us">Register complaint</button>
+ <a class="btn ghost" style="margin-top:8px" href="https://wa.me/919496668458" target="_blank" rel="noopener">WhatsApp support</a></div>
+ <p class="small mut" style="text-align:center"><a href="#" id="so">Log out / try another number</a></p>`;
+ $('#so').onclick=async e=>{e.preventDefault();await au.signOut()};
+ $('#us').onclick=async()=>{const n=$('#un').value.trim(),t=$('#ut').value.trim();if(!n){alert('Please enter your name');return}if(t.length<5){alert('Please describe the problem');return}
+  $('#us').disabled=true;try{await db.collection('portalReq').add({kind:'complaint',authPhone:ph,name:n.slice(0,80),place:$('#up').value.trim().slice(0,120),text:t.slice(0,1500),createdAt:Date.now()});$('#us').textContent='Registered. We will call you soon.'}
+  catch(e){console.log(e);alert('Could not send. Please WhatsApp us.');$('#us').disabled=false}}}
+(async()=>{if(!window.firebase||!window.FIREBASE_CONFIG){msg('Could not load. Check your internet and try again.');return}
+ // own app instance so this login never touches a staff login on the same phone
+ const app=firebase.initializeApp(window.FIREBASE_CONFIG,'portal');window.PAPP=app;db=app.firestore();
+ if(tok){try{await openPage(tok)||msg('This link has expired or is not valid. Please ask Hipzone for a new link.')}catch(e){msg('Could not load. Check your internet and try again.')}return}
+ au=app.auth();au.useDeviceLanguage();
+ au.onAuthStateChanged(u=>{if(u&&u.phoneNumber)afterLogin(u).catch(e=>{console.log(e);msg('Could not load. Check your internet and try again.')});else loginForm()})})();
 </script></body></html>
