@@ -764,10 +764,12 @@ V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){$('#view').innerHTM
  $('#co_go').onclick=async()=>{await saveDoc('meta','acc',{company:{gstin:$('#co_g').value.trim(),address:$('#co_a').value.trim(),bank:$('#co_b').value.trim()}});toast('Saved')};
  $('#ob_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(!window.XLSX){toast('Excel reader did not load. Check internet and reload.');return}
   try{const wb=XLSX.read(await file.arrayBuffer());const sh=n=>{const s=wb.Sheets[n];return s?XLSX.utils.sheet_to_json(s,{range:2,defval:''}):[]};
-   const data={acc:sh('Bank & Cash'),cust:sh('Customers'),vend:sh('Vendors'),inv:sh('Inventory'),sal:sh('Salary due'),co:sh('Group companies'),bk:sh('Assets & loans')};
+   const data={acc:sh('Bank & Cash'),cust:sh('Customers'),vend:sh('Vendors'),inv:sh('Inventory'),sal:sh('Salary due'),co:sh('Group companies'),bk:sh('Assets & loans'),ex:sh('Existing customers')};
    const clean=a=>a.filter(r=>Object.values(r).some(v=>String(v).trim()!==''));Object.keys(data).forEach(k=>data[k]=clean(data[k]));A._ob=data;
-   $('#ob_prev').innerHTML=`<p>${data.acc.length} bank/cash rows · ${data.cust.length} customer projects · ${data.vend.length} vendors · ${data.inv.length} items · ${data.sal.length} salary rows · ${data.co.length} group company rows · ${data.bk.length} asset / loan rows</p><button class="pri" id="ob_go" style="width:100%">Load opening balances</button><p id="ob_msg" class="mut"></p>`;
+   $('#ob_prev').innerHTML=`<p>${data.acc.length} bank/cash rows · ${data.cust.length} customer projects · ${data.vend.length} vendors · ${data.inv.length} items · ${data.sal.length} salary rows · ${data.co.length} group company rows · ${data.bk.length} asset / loan rows · ${data.ex.length} existing customers</p><button class="pri" id="ob_go" style="width:100%">Load opening balances</button><p id="ob_msg" class="mut"></p>`;
    $('#ob_go').onclick=()=>loadOpening()}catch(err){toast('Could not read the file: '+err.message)}}};
+const xlDate=v=>{if(v===''||v==null)return'';if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+v*864e5);return d.toISOString().slice(0,10)}
+ const t=String(v).trim(),m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return/^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,10):''};
 async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg=$('#ob_msg');$('#ob_go').disabled=true;let n=0;const num=v=>+String(v).replace(/[^0-9.\-]/g,'')||0;
  const userBy=name=>[...S.users.entries()].find(([e,u])=>(u.name||'').toLowerCase()===String(name).trim().toLowerCase()||e===String(name).trim().toLowerCase());
  const P=(l)=>post({type:'opening',date,note:'Opening balance',...l},1).then(x=>{if(x)n++;msg.textContent='Saving… '+n});
@@ -776,12 +778,20 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
   if(!a){msg.textContent='Skipped unknown account: '+r['Account'];continue}await P({lines:[{a,dr:v>0?v:0,cr:v<0?-v:0},{a:'open',dr:v<0?-v:0,cr:v>0?v:0}]})}
  for(const r of d.vend){const nm=String(r['Vendor name']).trim();if(!nm)continue;let p=pAll('parties').find(x=>x.kind==='vendor'&&x.name.toLowerCase()===nm.toLowerCase())?.id;
   if(!p){p=fs.collection('parties').doc().id;await saveDoc('parties',p,{name:nm,phone:digits(r['Phone']),gstin:String(r['GSTIN']||''),creditDays:num(r['Credit days'])||30,kind:'vendor',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(p,{id:p,name:nm,kind:'vendor'})}
-  const v=num(r['Amount we owe (₹)']);if(v)await P({party:p,due:r['Oldest bill due date']?String(r['Oldest bill due date']).slice(0,10):'',lines:[{a:'open',dr:v},{a:'vend:'+p,cr:v}]})}
+  const v=num(r['Amount we owe (₹)']);if(v)await P({party:p,due:xlDate(r['Oldest bill due date']),lines:[{a:'open',dr:v},{a:'vend:'+p,cr:v}]})}
  for(const r of d.cust){const nm=String(r['Customer name']).trim();if(!nm)continue;const ph=digits(r['Phone']);let c=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||x.name.toLowerCase()===nm.toLowerCase()))?.id;
   if(!c){c=fs.collection('parties').doc().id;await saveDoc('parties',c,{name:nm,phone:ph,kind:'customer',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(c,{id:c,name:nm,kind:'customer'})}
   const val=num(r['Order value (₹)']),rec=num(r['Received so far (₹)']),st=String(r['Status (Ongoing / Completed)']).toLowerCase().startsWith('c')?'Completed':'Ongoing';
-  const pid=fs.collection('projects').doc().id;await saveDoc('projects',pid,{code:nextProj(),name:String(r['Project name']||nm),cust:c,value:val,status:st,start:date,by:S.email,createdAt:Date.now(),opening:true});if(LOCAL)A.projects.set(pid,{id:pid,code:nextProj(),name:String(r['Project name']||nm),cust:c,value:val,status:st});
+  const inst=xlDate(r['Installed on']),wy=num(r['Warranty years'])||1;
+  const pdoc={code:nextProj(),name:String(r['Project name']||nm),type:'quick',cust:c,custName:nm,custPhone:ph,value:val,status:st,start:inst||date,warrantyYears:wy,team:[],by:S.email,createdAt:Date.now(),opening:true,
+   ...(st==='Completed'?{existing:true,handover:inst,stage:warrantyStage(inst,wy),stageAt:today()}:{stage:'Installation',stageAt:today()})};
+  const pid=fs.collection('projects').doc().id;await saveDoc('projects',pid,pdoc);if(LOCAL)A.projects.set(pid,{...pdoc,id:pid});
   const bal=st==='Completed'?val-rec:-rec;if(bal)await P({party:c,project:pid,recv:rec,lines:[{a:'cust:'+c,dr:bal>0?bal:0,cr:bal<0?-bal:0},{a:'open',dr:bal<0?-bal:0,cr:bal>0?bal:0}]})}
+ for(const r of (d.ex||[])){const nm=String(r['Customer name']).trim();if(!nm||/^example/i.test(nm))continue;const ph=digits(r['Phone']);
+  let c=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||x.name.toLowerCase()===nm.toLowerCase()))?.id;
+  if(!c){c=fs.collection('parties').doc().id;await saveDoc('parties',c,{name:nm,phone:ph,kind:'customer',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(c,{id:c,name:nm,phone:ph,kind:'customer'})}
+  if(pAll('projects').some(x=>x.cust===c&&x.status!=='Cancelled'))continue;
+  if(await existingProject({cust:c,custName:nm,custPhone:ph,site:String(r['Place']||''),systems:String(r['Systems installed']||''),installedOn:xlDate(r['Installed on']),warrantyYears:num(r['Warranty years'])||1})){n++;msg.textContent='Saving… '+n}}
  let stockVal=0;for(const r of d.inv){const nm=String(r['Item name']).trim();if(!nm)continue;const q=num(r['Quantity']),c=num(r['Cost per unit (₹)']);stockVal+=q*c;
   const ex=findItem(String(r['Item code']||''),nm);await saveItem(ex?ex.id:fs.collection('products').doc().id,{name:nm,code:String(r['Item code']||ex?.code||''),unit:String(r['Unit']||'Nos'),cat:String(r['Category']||''),qty:q,cost:c,reorder:num(r['Reorder at'])},!ex)}
  if(stockVal)await P({lines:[{a:'stock',dr:stockVal},{a:'open',cr:stockVal}]});
@@ -1123,8 +1133,8 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
  openSheet(`<h3>${v?'Edit job':'New job'}</h3>
  <div class="f">Customer *</div><div id="jb_sel"></div><div id="jb_find"><input id="jb_q" placeholder="Search name or phone (customers and leads)"><div id="jb_res"></div><button type="button" class="ghost" id="jb_newc" style="margin-top:6px">+ New customer</button><div id="jb_nc" class="row2" style="display:none;margin-top:8px"><input id="jb_nn" placeholder="Customer name"><input id="jb_np" type="tel" placeholder="Phone"></div></div>
  <label class="f">Project (optional)<select id="jb_p"><option value="">No project (service / one-off job)</option></select></label>
- ${tk?`<p class="card small" style="background:var(--bg)">For ticket <b>${esc(tk.no)}</b>: ${esc(tk.issue)}</p>`:''}<label class="f">Job title *<input id="jb_t" value="${esc(v?.title||(tk?tk.cat+': '+tk.issue.slice(0,60):''))}" placeholder="e.g. Gate control module wifi change"></label>
- <div class="row2"><label class="f">Category<select id="jb_c">${JCATS.map(c=>`<option${c===(v?.cat||(tk?'Service / complaint':v?.kind==='inspection'?'Inspection':v?.kind==='meeting'?'Meeting':''))?' selected':''}>${c}</option>`).join('')}</select></label><label class="f">Estimated hours<input id="jb_e" type="number" step="0.5" value="${esc(v?.est||'')}" placeholder="2"></label></div>
+ ${tk?`<p class="card small" style="background:var(--bg)">For ticket <b>${esc(tk.no)}</b>: ${esc(tk.issue)}</p>`:''}<div class="row2"><label class="f">Job type *<select id="jb_c">${JCATS.map(c=>`<option${c===(v?.cat||(tk?'Service / complaint':v?.kind==='inspection'?'Inspection':v?.kind==='meeting'?'Meeting':''))?' selected':''}>${c}</option>`).join('')}</select></label><label class="f">Estimated hours<input id="jb_e" type="number" step="0.5" value="${esc(v?.est||'')}" placeholder="2"></label></div>
+ <label class="f">Details (optional)<input id="jb_t" value="${esc(v?(v.cat&&(v.title||'').startsWith(v.cat)?(v.title||'').slice(v.cat.length).replace(/^[:\s·-]+/,''):(v.title||'')):(tk?tk.issue.slice(0,80):''))}" placeholder="e.g. Gate control module wifi change"></label>
  <div class="f">Priority</div><div class="pick" id="jb_pr" style="margin-bottom:10px">${JPRI.map(x=>`<button type="button" data-v="${x}" class="${x===(v?.priority||tk?.priority||'Medium')?'on':''}">${x}</button>`).join('')}</div>
  <div class="row2"><label class="f">Date<input id="jb_d" type="date" value="${esc(v?.date||today())}"></label><label class="f">Time<input id="jb_tm" type="time" value="${esc(v?.time||'10:00')}"></label></div>
  <label class="f">Site / place<input id="jb_s" value="${esc(v?.site||tk?.site||p?.site||'')}"></label>
@@ -1135,8 +1145,11 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
  <button class="pri" id="jb_go" style="width:100%">${v?'Save':'Create job'}</button>`);
  const drawSel=()=>{$('#jb_sel').innerHTML=sel?`<div class="card" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--bg)"><span><b>${esc(sel.name)}</b> <span class="mut small">${esc(sel.phone||'')}</span></span><button type="button" class="ghost" id="jb_chg">Change</button></div>`:'';$('#jb_find').style.display=sel?'none':'';
   const c=$('#jb_chg');if(c)c.onclick=()=>{sel=null;drawSel()};
-  const ps=pAll('projects').filter(x=>x.status!=='Cancelled'&&(!sel?.party||x.cust===sel.party)).sort((a,b)=>(b.code||'').localeCompare(a.code||''));
-  $('#jb_p').innerHTML='<option value="">No project (service / one-off job)</option>'+ps.map(x=>`<option value="${esc(x.id)}"${x.id===(v?.project||pid)?' selected':''}>${esc(projName(x.id))}</option>`).join('')};
+  const ps=pAll('projects').filter(x=>x.status!=='Cancelled'&&(!sel?.party||x.cust===sel.party)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)||(b.code||'').localeCompare(a.code||''));
+  // A chosen customer's own project is picked for you (newest first); you can still change it
+  const want=v?v.project:pid||(sel?.party&&ps[0]?ps[0].id:'');
+  $('#jb_p').innerHTML='<option value="">No project (service / one-off job)</option>'+ps.map(x=>`<option value="${esc(x.id)}"${x.id===want?' selected':''}>${esc(projName(x.id))}</option>`).join('');
+  if(want&&!v){const x=A.projects.get(want);if(x){if(!$('#jb_s').value)$('#jb_s').value=x.site||'';if(!$('#jb_m').value)$('#jb_m').value=mapLink(x)}}};
  drawSel();
  $('#jb_q').oninput=e=>{const q=e.target.value.trim().toLowerCase(),qd=digits(q);if(q.length<2){$('#jb_res').innerHTML='';return}
   const parties=pAll('parties').filter(x=>x.kind==='customer'&&(x.name.toLowerCase().includes(q)||(qd.length>3&&(x.phone||'').includes(qd)))).slice(0,6).map(x=>({party:x.id,name:x.name,phone:x.phone||'',tag:'Customer'}));
@@ -1147,8 +1160,8 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
  $('#jb_p').onchange=()=>{const x=A.projects.get($('#jb_p').value);if(x){if(!$('#jb_s').value)$('#jb_s').value=x.site||'';if(!$('#jb_m').value)$('#jb_m').value=mapLink(x)}};
  $('#jb_pr').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#jb_pr').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')};
  $('#jb_here').onclick=()=>hereLoc(u=>{$('#jb_m').value=u});
- $('#jb_go').onclick=async()=>{const w=[...document.querySelectorAll('[data-who]')].filter(x=>x.checked).map(x=>x.dataset.who),title=$('#jb_t').value.trim();
-  if(!sel&&!$('#jb_nn').value.trim()){toast('Choose or add the customer');return}if(!title){toast('Enter the job title');return}if(!w.length){toast('Assign at least one person');return}
+ $('#jb_go').onclick=async()=>{const w=[...document.querySelectorAll('[data-who]')].filter(x=>x.checked).map(x=>x.dataset.who),det=$('#jb_t').value.trim(),title=$('#jb_c').value+(det?': '+det:'');
+  if(!sel&&!$('#jb_nn').value.trim()){toast('Choose or add the customer');return}if(!w.length){toast('Assign at least one person');return}
   $('#jb_go').disabled=true;let party=sel?.party||'';
   if(!party){const nm=sel?.name||$('#jb_nn').value.trim(),ph=sel?.phone||digits($('#jb_np').value);const ex=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||x.name.toLowerCase()===nm.toLowerCase()));
    if(ex)party=ex.id;else{party=fs.collection('parties').doc().id;await saveDoc('parties',party,{name:nm,phone:ph,kind:'customer',state:'Kerala',leadId:sel?.lead||'',createdAt:Date.now()});if(LOCAL)A.parties.set(party,{id:party,name:nm,phone:ph,kind:'customer'})}
@@ -1250,23 +1263,39 @@ function custPicker(host,onPick,init){let sel=init||null;
   const parties=pAll('parties').filter(x=>x.kind==='customer'&&(x.name.toLowerCase().includes(q)||(qd.length>3&&(x.phone||'').includes(qd)))).slice(0,6).map(x=>({party:x.id,name:x.name,phone:x.phone||'',tag:'Customer'}));
   const leads=all().filter(l=>!parties.some(x=>x.phone&&x.phone===digits(l.phone))&&((l.name||'').toLowerCase().includes(q)||(qd.length>3&&digits(l.phone).includes(qd)))).slice(0,6).map(l=>({lead:l.id,name:l.name,phone:digits(l.phone),site:[l.place,l.district].filter(Boolean).join(', '),tag:'Lead · '+l.stage}));
   res=[...parties,...leads];R.innerHTML=res.map((r,i)=>`<div class="card" data-cpi="${i}" style="padding:8px 12px;margin:6px 0 0;cursor:pointer"><b>${esc(r.name)}</b> <span class="small mut">${esc(r.phone)} · ${esc(r.tag)}</span></div>`).join('')||'<p class="mut small">No match. Use + New customer.</p>'};
- host.onclick=e=>{const p=e.target.closest('[data-cpi]');if(p){sel=res[+p.dataset.cpi];draw();return}const c=e.target.dataset.cp;if(c==='chg'){sel=null;draw()}if(c==='new'){host.querySelector('[data-cp=nc]').style.display='grid';host.querySelector('[data-cp=nn]').value=host.querySelector('[data-cp=q]').value}};
+ host.onclick=e=>{const p=e.target.closest('[data-cpi]');if(p){sel=res[+p.dataset.cpi];draw();return}const c=e.target.dataset.cp;if(c==='chg'){sel=null;draw()}if(c==='new'){host.querySelector('[data-cp=nc]').style.display='grid';host.querySelector('[data-cp=nn]').value=host.querySelector('[data-cp=q]').value;onPick({name:'',isNew:true})}};
  return{get:()=>sel||(host.querySelector('[data-cp=nn]')?.value.trim()?{name:host.querySelector('[data-cp=nn]').value.trim(),phone:digits(host.querySelector('[data-cp=np]').value)}:null)}}
 async function ensureParty(sel){if(!sel)return'';if(sel.party)return sel.party;const ex=pAll('parties').find(x=>x.kind==='customer'&&((sel.phone&&x.phone===sel.phone)||x.name.toLowerCase()===sel.name.toLowerCase()));if(ex)return ex.id;
  const id=fs.collection('parties').doc().id;await saveDoc('parties',id,{name:sel.name,phone:sel.phone||'',kind:'customer',state:'Kerala',leadId:sel.lead||'',createdAt:Date.now()});if(LOCAL)A.parties.set(id,{id,name:sel.name,phone:sel.phone||'',kind:'customer'});return id}
 
+/* A past customer's system becomes a project so service history, warranty and the customer page work */
+function warrantyStage(h,wy){if(!h)return'Closed';const d=new Date(h+'T00:00');d.setFullYear(d.getFullYear()+(+wy||1));return ymd(d)>=today()?'Warranty':'Closed'}
+async function existingProject(o){const id=fs.collection('projects').doc().id,h=o.installedOn?String(o.installedOn).slice(0,10):'',wy=+o.warrantyYears||1;
+ const doc={code:nextProj(),name:o.systems||'Existing installation',type:'quick',existing:true,cust:o.cust,custName:o.custName||'',custPhone:o.custPhone||'',site:o.site||'',
+  status:'Completed',stage:warrantyStage(h,wy),stageAt:today(),start:h||today(),handover:h,warrantyYears:wy,team:[],by:S.email,createdAt:Date.now()};
+ if(!await saveDoc('projects',id,doc))return'';if(LOCAL)A.projects.set(id,{...doc,id});return id}
 function ticketSheet(t=null){openSheet(`<h3>${t?'Edit ticket':'New support ticket'}</h3><div class="f">Customer *</div><div id="tk_c"></div>
  <label class="f">Problem *<textarea id="tk_i" placeholder="What the customer reported">${esc(t?.issue||'')}</textarea></label>
  <div class="row2"><label class="f">System<select id="tk_cat">${TCATS.map(c=>`<option${c===t?.cat?' selected':''}>${c}</option>`).join('')}</select></label><label class="f">Came by<select id="tk_src">${TSRC.map(c=>`<option${c===t?.source?' selected':''}>${c}</option>`).join('')}</select></label></div>
  <div class="f">Billing</div><div class="pick" id="tk_b" style="margin-bottom:10px">${TBILL.map(x=>`<button type="button" data-v="${x}" class="${x===(t?.bill||'Check first')?'on':''}">${x}</button>`).join('')}</div>
  <div class="f">Priority</div><div class="pick" id="tk_p" style="margin-bottom:10px">${JPRI.map(x=>`<button type="button" data-v="${x}" class="${x===(t?.priority||'Medium')?'on':''}">${x}</button>`).join('')}</div>
- <label class="f">Project (if the system was installed under one)<select id="tk_pj"><option value="">None</option>${pAll('projects').sort((a,b)=>(b.code||'').localeCompare(a.code||'')).map(x=>`<option value="${esc(x.id)}"${x.id===t?.project?' selected':''}>${esc(projName(x.id))}</option>`).join('')}</select></label>
+ <label class="f">Project (the customer's installation)<select id="tk_pj"><option value="">None</option></select></label>
+ <div id="tk_inw" style="display:none"><div class="f">Installed by Hipzone?</div><div class="pick" id="tk_in" style="margin-bottom:6px"><button type="button" data-v="yes" class="on">Yes</button><button type="button" data-v="no">No, service only</button></div><p class="small mut" style="margin:0 0 10px">Yes: the app adds this customer's installation as a project, so their service history and warranty show up. Fill the installed date later in the project if you know it.</p></div>
  <label class="f">Site / place<input id="tk_s" value="${esc(t?.site||'')}"></label>
  <button class="pri" id="tk_go" style="width:100%">${t?'Save':'Create ticket'}</button>`);
- const cp=custPicker($('#tk_c'),s=>{if(s?.site&&$('#tk_s')&&!$('#tk_s').value)$('#tk_s').value=s.site},t?{party:t.party,name:t.custName,phone:t.phone}:null);
- ['tk_b','tk_p'].forEach(id=>$('#'+id).onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#'+id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+ const drawPj=s=>{const ps=pAll('projects').filter(x=>x.status!=='Cancelled'&&(!s?.party||x.cust===s.party)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)||(b.code||'').localeCompare(a.code||''));
+  const want=t?t.project:(s?.party&&ps[0]?ps[0].id:'');
+  $('#tk_pj').innerHTML='<option value="">None</option>'+(s?.party||t?ps:[]).map(x=>`<option value="${esc(x.id)}"${x.id===want?' selected':''}>${esc(projName(x.id))}</option>`).join('');
+  $('#tk_inw').style.display=!t&&s&&!(s.party&&ps.length)&&(fin()||isMgr())?'':'none';
+  const x=A.projects.get(want);if(x&&$('#tk_s')&&!$('#tk_s').value)$('#tk_s').value=x.site||''};
+ const cp=custPicker($('#tk_c'),s=>{if(s?.site&&$('#tk_s')&&!$('#tk_s').value)$('#tk_s').value=s.site;drawPj(s)},t?{party:t.party,name:t.custName,phone:t.phone}:null);
+ drawPj(t?{party:t.party}:null);
+ $('#tk_pj').onchange=()=>{$('#tk_inw').style.display='none'};
+ ['tk_b','tk_p','tk_in'].forEach(id=>$('#'+id).onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#'+id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')});
  $('#tk_go').onclick=async()=>{const sel=cp.get(),iss=$('#tk_i').value.trim();if(!sel){toast('Choose or add the customer');return}if(!iss){toast('Describe the problem');return}$('#tk_go').disabled=true;
-  const party=await ensureParty(sel),d={party,custName:sel.name,phone:sel.phone||'',issue:iss,cat:$('#tk_cat').value,source:$('#tk_src').value,bill:$('#tk_b .on').dataset.v,priority:$('#tk_p .on').dataset.v,project:$('#tk_pj').value,site:$('#tk_s').value.trim()};
+  const party=await ensureParty(sel);let proj=$('#tk_pj').value;
+  if(!proj&&!t&&$('#tk_inw').style.display!=='none'&&$('#tk_in .on')?.dataset.v==='yes')proj=await existingProject({cust:party,custName:sel.name,custPhone:sel.phone||'',site:$('#tk_s').value.trim(),systems:$('#tk_cat').value+' (existing)'});
+  const d={party,custName:sel.name,phone:sel.phone||'',issue:iss,cat:$('#tk_cat').value,source:$('#tk_src').value,bill:$('#tk_b .on').dataset.v,priority:$('#tk_p .on').dataset.v,project:proj,site:$('#tk_s').value.trim()};
   if(t){await saveDoc('tickets',t.id,d);closeSheet();toast('Saved');render(true);return}
   const id=fs.collection('tickets').doc().id,doc={...d,no:nextTicketNo(),status:'Open',by:S.email,createdAt:Date.now(),log:[{t:Date.now(),by:S.email,text:'Ticket opened ('+d.source+')'}]};
   if(await saveDoc('tickets',id,doc)){if(LOCAL)W.tickets.set(id,{...doc,id});closeSheet();toast(doc.no+' created');setTimeout(()=>syncPortal(party),800);location.hash='ticket='+id}}}
