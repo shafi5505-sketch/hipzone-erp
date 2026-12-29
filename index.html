@@ -140,6 +140,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
@@ -213,7 +214,7 @@ function subUsers(){fs.collection('users').onSnapshot(sn=>{S.users=new Map(sn.do
   const me=S.users.get(S.email);
   if(!me){showBlocked();return}
   const roleChanged=S.me?.role!==me.role,accChanged=!!S.me?.acc!==!!me.acc||!S.me;S.me=me;
-  if(roleChanged)subLeads();if(roleChanged||accChanged)subAcc();schedule()},err=>{showBlocked(err)})}
+  if(roleChanged)subLeads();if(roleChanged||accChanged)subAcc();if(!S.pushInit){S.pushInit=true;pushInit()}schedule()},err=>{showBlocked(err)})}
 function subLeads(){if(S.unsubLeads)S.unsubLeads();S.leadsReady=false;if(S.me?.role==='external'){S.leads=new Map();S.leadsReady=true;return}
  const q=isMgr()?fs.collection('leads'):fs.collection('leads').where('owner','==',S.email);
  S.unsubLeads=q.onSnapshot(sn=>{S.leads=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}]));S.leadsReady=true;schedule()},err=>{banner('Could not load leads: '+(err.message||err))})}
@@ -266,7 +267,7 @@ V.today=()=>{$('#title').textContent='Today';
  const teamOver=isMgr()?scope.filter(l=>l.owner&&l.owner!==S.email&&l.next&&l.next<t).length:0;
  const sec=(title,arr,cls,limit=50)=>arr.length?`<h3>${title} <span class="count ${cls||''}">${arr.length}</span></h3>${arr.slice(0,limit).map(card).join('')}${arr.length>limit?`<p class="mut small">Showing ${limit} of ${arr.length}. Open Leads to see all.</p>`:''}`:'';
  const sb=scheduleBlock(isMgr()),stk=isMgr()?pAll('projects').filter(stuck).length:0;
- $('#view').innerHTML=`<h2>Hello ${esc((S.me.name||'').split(' ')[0]||'')}</h2>${punchCard()}${homeTiles()}${isMgr()||fin()?preqBlock():''}${idleBlock()}
+ $('#view').innerHTML=`<h2>Hello ${esc((S.me.name||'').split(' ')[0]||'')}</h2>${pushCard()}${punchCard()}${homeTiles()}${isMgr()||fin()?preqBlock():''}${idleBlock()}
  ${stk?`<a class="card" href="#projects" data-pfgo="Stuck" style="display:block;text-decoration:none;color:inherit;background:var(--ambbg);border-color:#f0d9a0"><b>${stk} active projects have no next step scheduled</b><div class="mut small">Open them and schedule the next visit, inspection or meeting.</div></a>`:''}
  ${sb.html}
  <div class="kpis"><a class="kpi red" href="#leads" data-quick="over"><b>${over.length}</b><span>Overdue</span></a><a class="kpi" href="#leads" data-quick="today"><b>${dueT.length}</b><span>Due today</span></a><a class="kpi" href="#leads" data-quick="week"><b>${week.length}</b><span>Next 7 days</span></a></div>
@@ -391,6 +392,7 @@ V.reports=()=>{$('#title').textContent='Reports';
 V.more=()=>{$('#title').textContent='More';
  $('#view').innerHTML=`<h2>More</h2><div class="card"><b>${esc(S.me.name||S.email)}</b><div class="mut small">${esc(S.email)} · ${esc(ROLES[S.me.role]||S.me.role)}</div></div>
  ${['admin','manager','sales'].includes(S.me.role)||fin()?`<a class="card" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--gold)" href="quote/" target="_blank" rel="noopener"><b>Quotations</b><div class="mut small">Make quotations with the shared product list. Opens the quotation app with the same login.</div></a>`:''}
+ ${(()=>{const st=pushState();if(st==='hide')return'';const t={on:'On for this phone',off:'Off',fix:'Needs turning on again',blocked:'Blocked in phone settings','ios-home':'Add to Home Screen first',unsupported:'Not supported in this browser'}[st];return`<div class="card"><b>Job alerts</b><div class="mut small">${t}</div>${['off','fix'].includes(st)?'<button class="pri" id="push_on" style="margin-top:8px">Turn on alerts</button>':''}</div>`})()}
  <a class="card" style="display:block;text-decoration:none;color:inherit" href="#reports"><b>CRM reports</b><div class="mut small">Leads by source, owner, stage, lost reasons</div></a>
  ${isAdmin()?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#team"><b>Team</b><div class="mut small">Add staff emails and set who sees what</div></a><a class="card" style="display:block;text-decoration:none;color:inherit" href="#import"><b>Import leads</b><div class="mut small">Load the converted Google Sheet CRM file</div></a>`:''}
  ${!isExt()&&(isMgr()||fin())?`<a class="card" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--gold)" href="#analytics"><b>Analysis dashboard</b><div class="mut small">Money, sales, projects, field work and people, by period, with Excel download</div></a>`:''}
@@ -1522,6 +1524,31 @@ function homeTiles(){if(isExt())return'';const t=today(),T=(href,val,lab,cls='',
   h+=`<div class="kpis">${T('#money',inr(cash),'Cash + bank')}${T('#parties=customer',inr(recv),'To collect',recv?'red':'')}${T('#parties=vendor',inr(vdue),'Vendors to pay')}</div>`}
  if(isMgr()&&rm)h+=`<a class="card" href="#rma" data-rfgo="Overdue back" style="display:block;text-decoration:none;color:inherit;background:var(--ambbg);border-color:#f0d9a0"><b>${rm} warranty item${rm>1?'s':''} overdue from the company</b><div class="mut small">Follow up with the supplier.</div></a>`;
  return h}
+
+/* ================= push notifications ================= */
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushSupported=()=>!LOCAL&&'serviceWorker' in navigator&&'Notification' in window&&'PushManager' in window&&!!window.firebase?.messaging;
+function pushState(){if(LOCAL||isExt())return'hide';
+ if(isIOS()&&!isStandalone())return'ios-home';
+ if(!pushSupported())return'unsupported';
+ if(Notification.permission==='granted')return localStorage.getItem('hzPush')===S.email?'on':'fix';
+ if(Notification.permission==='denied')return'blocked';return'off'}
+function pushCard(){const st=pushState();if(['hide','on','unsupported'].includes(st)||localStorage.getItem('hzPushHide')===today())return'';
+ const box=(t,b,btn)=>`<div class="card" style="border-left:4px solid var(--gold)"><b>${t}</b><div class="small mut" style="margin:4px 0 8px">${b}</div>${btn||''}<button class="ghost" id="push_later" style="margin-left:6px">Later</button></div>`;
+ if(st==='ios-home')return box('Get job alerts on this iPhone','iPhone shows alerts only for apps on the Home Screen. In Safari tap <b>Share</b> (square with arrow) → <b>Add to Home Screen</b> → Add. Then open Hipzone from the new icon and turn alerts on here.');
+ if(st==='blocked')return box('Alerts are blocked on this phone','Turn them on in the phone settings: Chrome → Site settings → Notifications → allow this site (on iPhone: Settings → Notifications → Hipzone).');
+ return box('Turn on job alerts','Get a notification when a job is given to you, a customer complains, or leave needs approval, even when the app is closed.','<button class="pri" id="push_on">Turn on alerts</button>')}
+async function pushRegister(){const reg=await navigator.serviceWorker.register('firebase-messaging-sw.js');
+ const tok=await firebase.messaging().getToken({serviceWorkerRegistration:reg});if(!tok)throw Error('No token');
+ await fs.collection('pushTokens').doc(tok).set({email:S.email,at:Date.now(),ua:navigator.userAgent.slice(0,150)});
+ localStorage.setItem('hzPush',S.email);return tok}
+async function pushEnable(){try{const p=await Notification.requestPermission();if(p!=='granted'){toast(p==='denied'?'Alerts were blocked. You can allow them in the phone settings.':'Alerts not turned on');render(true);return}
+  await pushRegister();toast('Alerts are on for this phone');render(true)}catch(e){toast('Could not turn on alerts: '+(e.message||e))}}
+function pushInit(){if(!pushSupported()||isExt())return;
+ try{firebase.messaging().onMessage(m=>{const n=m.notification||{};toast((n.title||'Hipzone')+(n.body?': '+n.body:''))})}catch(e){}
+ if(Notification.permission==='granted')pushRegister().catch(()=>{})}
+document.addEventListener('click',e=>{if(e.target.id==='push_on')pushEnable();if(e.target.id==='push_later'){localStorage.setItem('hzPushHide',today());render(true)}});
 
 /* ================= quick log sheet ================= */
 function openSheet(html){$('#sheet').innerHTML='<div class="grab"></div>'+html;$('#ov').classList.add('on')}
