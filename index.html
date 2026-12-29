@@ -390,6 +390,7 @@ V.reports=()=>{$('#title').textContent='Reports';
 
 V.more=()=>{$('#title').textContent='More';
  $('#view').innerHTML=`<h2>More</h2><div class="card"><b>${esc(S.me.name||S.email)}</b><div class="mut small">${esc(S.email)} · ${esc(ROLES[S.me.role]||S.me.role)}</div></div>
+ ${['admin','manager','sales'].includes(S.me.role)||fin()?`<a class="card" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--gold)" href="quote/" target="_blank" rel="noopener"><b>Quotations</b><div class="mut small">Make quotations with the shared product list. Opens the quotation app with the same login.</div></a>`:''}
  <a class="card" style="display:block;text-decoration:none;color:inherit" href="#reports"><b>CRM reports</b><div class="mut small">Leads by source, owner, stage, lost reasons</div></a>
  ${isAdmin()?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#team"><b>Team</b><div class="mut small">Add staff emails and set who sees what</div></a><a class="card" style="display:block;text-decoration:none;color:inherit" href="#import"><b>Import leads</b><div class="mut small">Load the converted Google Sheet CRM file</div></a>`:''}
  ${!isExt()&&(isMgr()||fin())?`<a class="card" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--gold)" href="#analytics"><b>Analysis dashboard</b><div class="mut small">Money, sales, projects, field work and people, by period, with Excel download</div></a>`:''}
