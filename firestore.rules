@@ -129,6 +129,13 @@ service cloud.firestore {
       allow read, update: if internal();
       allow delete: if isAdmin();
     }
+    // Phones registered for push alerts: each person registers only their own; the server reads them
+    match /pushTokens/{token} {
+      allow create, update: if internal() && request.resource.data.email == myEmail()
+        && request.resource.data.keys().hasOnly(['email', 'at', 'ua']);
+      allow delete: if internal() && resource.data.email == myEmail();
+      allow read: if false;
+    }
     match /pos/{id} {
       allow read: if internal();
       allow write: if fin() || seesAll();
@@ -138,7 +145,7 @@ service cloud.firestore {
     match /{collection}/{docId} {
       allow read, write: if isStaff()
         && me().role != 'external'
-        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves', 'rma', 'portal', 'portalReq', 'products', 'quotations', 'settings']);
+        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves', 'rma', 'portal', 'portalReq', 'products', 'quotations', 'settings', 'pushTokens']);
     }
   }
 }
