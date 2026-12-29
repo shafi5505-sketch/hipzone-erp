@@ -513,7 +513,10 @@ async function post(t,quiet){
  t.amt=r2(t.amtFix!=null?t.amtFix:dr);delete t.amtFix;t.by=S.email;t.who=whoOf(t);t.createdAt=Date.now();
  const id=fs.collection('txns').doc().id;
  try{await fs.collection('txns').doc(id).set(t);if(LOCAL){A.txns.set(id,{...t,id});A.ver++}if(!quiet)toast('Saved');return id}catch(e){toast('Could not save: '+(e.message||e));return false}}
-async function saveDoc(c,id,data){try{await fs.collection(c).doc(id).set(data,{merge:true});return true}catch(e){toast('Could not save: '+(e.message||e));return false}}
+const _pq=new Map();function portalSoon(id){clearTimeout(_pq.get(id));_pq.set(id,setTimeout(()=>{_pq.delete(id);syncPortal(id)},2500))}
+async function saveDoc(c,id,data){try{await fs.collection(c).doc(id).set(data,{merge:true});
+ // a customer added or their phone changed: make their OTP page right away
+ if(c==='parties'&&(data.kind==='customer'||'phone' in data||'phone2' in data||'name' in data))portalSoon(id);return true}catch(e){toast('Could not save: '+(e.message||e));return false}}
 function nextNo(prefix,type,key='no'){const y=new Date().getFullYear(),p=`${prefix}-${y}-`;let m=0;for(const t of A.txns.values())if(t.type===type&&String(t[key]||'').startsWith(p))m=Math.max(m,parseInt(String(t[key]).slice(p.length))||0);return p+String(m+1).padStart(3,'0')}
 function nextProj(){const y=new Date().getFullYear(),p=`PRJ-${y}-`;let m=0;for(const x of A.projects.values())if(String(x.code||'').startsWith(p))m=Math.max(m,parseInt(x.code.slice(p.length))||0);return p+String(m+1).padStart(3,'0')}
 
@@ -1590,8 +1593,11 @@ async function syncPhone(ph){const k=e164(ph);if(!k)return;const list=pAll('part
  await saveDoc('portalPhone',k,{list,updated:Date.now()})}
 /* Admin/manager: keep every customer's page ready so the common link works for all (runs at most every 12 hours, in the background) */
 async function portalSyncAll(force){if(LOCAL&&!force)return;if(!(fin()||isMgr()))return;let last=0;try{last=+localStorage.getItem('hzPortalAll')||0}catch(e){}
- if(!force&&Date.now()-last<12*3600e3)return;try{localStorage.setItem('hzPortalAll',Date.now())}catch(e){}
- const cs=pAll('parties').filter(x=>x.kind==='customer'&&x.phone);for(const c of cs){await syncPortal(c.id);await new Promise(r=>setTimeout(r,60))}
+ if(!force&&Date.now()-last<12*3600e3)return;
+ const cs=pAll('parties').filter(x=>x.kind==='customer'&&x.phone);
+ if(!cs.length){if(!force&&(S.pRetry=(S.pRetry||0)+1)<6)setTimeout(()=>portalSyncAll(false),30000);return 0}
+ for(const c of cs){await syncPortal(c.id);await new Promise(r=>setTimeout(r,60))}
+ try{localStorage.setItem('hzPortalAll',Date.now())}catch(e){}
  const pages=[...new Set(cs.map(c=>e164(c.phone)))].length;console.log('portal pages synced',cs.length,pages);return cs.length}
 async function portalLink(pid,rateJob){const t=await portalToken(pid);await syncPortal(pid);return PORTAL_URL()+'?t='+t+(rateJob?'#rate='+rateJob:'')}
 async function sharePortal(pid,rateJob){const p=A.parties.get(pid);if(!p){toast('Customer not found');return}const u=await portalLink(pid,rateJob);
