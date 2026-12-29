@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Import quotation data</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#0b1526;color:#eef2f8;margin:0;padding:20px}main{max-width:560px;margin:auto}
+.c{background:#13213a;border:1px solid #2a3d60;border-radius:12px;padding:16px;margin:14px 0}h1{font-size:22px;color:#d9b45b}
+button{font:inherit;font-weight:600;background:#d9b45b;color:#0b1526;border:0;border-radius:10px;padding:12px 18px;width:100%}button:disabled{opacity:.45}
+input{width:100%;color:inherit}pre{white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;margin:0}a{color:#d9b45b}</style></head>
+<body><main><h1>Import quotation data</h1>
+<div class="c"><p id="who">Checking sign-in…</p></div>
+<div class="c"><label for="f">Choose full-backup.json. It stays on this device and goes only to the hipzone-erp database.</label><p><input type="file" id="f" accept=".json,application/json" disabled></p>
+<button id="go" disabled>Import now</button></div>
+<div class="c"><pre id="log">Nothing imported yet.</pre></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script>
+'use strict';
+const $=i=>document.getElementById(i),COLS=['products','quotations','settings'];
+const log=(t,add)=>{$('log').textContent=add?$('log').textContent+'\n'+t:t};
+let data=null,ready=false,busy=false;
+firebase.initializeApp(window.FIREBASE_CONFIG);
+const fs=firebase.firestore();
+const refresh=()=>{$('f').disabled=!ready||busy;$('go').disabled=!ready||busy||!data};
+firebase.auth().onAuthStateChanged(async u=>{ready=false;refresh();
+  if(!u||!u.email){$('who').innerHTML='Not signed in. <a href="./">Sign in to the ERP</a> first, then open this page again.';return}
+  try{const s=await fs.collection('users').doc(u.email.toLowerCase()).get();
+    ready=s.exists&&s.data().role==='admin';
+    $('who').textContent=ready?'Signed in as '+u.email+' (admin).':'Only an ERP admin can import. Signed in as '+u.email+'.'}
+  catch(e){$('who').textContent='Could not check your role: '+(e.message||e)}
+  refresh()});
+// Keep every field except the backup's own metadata and the wrong bank details
+function clean(col,x){const o={...x};delete o._firestoreMeta;if(col==='settings')delete o.bankDetails;return o}
+function parse(j){
+  if(j.projectId!=='hipzone-automation'||!j.collections)throw Error('This is not the hipzone-automation full backup.');
+  const out={};
+  for(const c of COLS){const a=j.collections[c];if(!Array.isArray(a))throw Error('Missing '+c+' in the file.');
+    if(j.counts&&j.counts[c]!==a.length)throw Error(c+': file says '+j.counts[c]+' but holds '+a.length+'.');
+    const ids=new Set();
+    out[c]=a.map(x=>{if(!x.id||typeof x.id!=='string'||x.id.includes('/')||ids.has(x.id))throw Error('Bad or repeated id in '+c);ids.add(x.id);return{id:x.id,d:clean(c,x)}})}
+  return out}
+$('f').onchange=async e=>{data=null;refresh();const f=e.target.files[0];if(!f)return;
+  try{data=parse(JSON.parse(await f.text()));log('File is good.\n'+COLS.map(c=>c+': '+data[c].length).join('\n')+'\nPress Import now.')}
+  catch(err){log('Cannot use this file: '+err.message)}refresh()};
+async function run(){
+  busy=true;refresh();log('Checking what is already there…');
+  try{for(const c of COLS){
+      // Existing documents are never overwritten, so running this twice is safe
+      const have=new Set((await fs.collection(c).get({source:'server'})).docs.map(d=>d.id));
+      const todo=data[c].filter(x=>!have.has(x.id));let b=fs.batch(),n=0,sz=0,done=0;
+      for(const x of todo){const s=new Blob([JSON.stringify(x.d)]).size;
+        if(n&&(n>=100||sz+s>3e6)){await b.commit();done+=n;log('  '+c+': '+done+' / '+todo.length,true);b=fs.batch();n=sz=0}
+        b.set(fs.collection(c).doc(x.id),x.d);n++;sz+=s}
+      if(n){await b.commit();done+=n}
+      const after=new Set((await fs.collection(c).get({source:'server'})).docs.map(d=>d.id));
+      const miss=data[c].filter(x=>!after.has(x.id)).length;
+      log(c+': '+done+' added, '+(data[c].length-todo.length)+' already there, '+miss+' missing',true);
+      if(miss)throw Error(c+' is incomplete')}
+    log('Done. Everything in the backup is in the ERP database.',true)}
+  catch(e){log('Stopped: '+(e.message||e)+'\nIt is safe to press Import now again.',true)}
+  busy=false;refresh()}
+$('go').onclick=run;
+</script></main></body></html>
