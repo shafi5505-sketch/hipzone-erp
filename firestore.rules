@@ -51,6 +51,23 @@ service cloud.firestore {
       allow read: if internal();
       allow write: if fin();
     }
+    // Shared with the quotation app (/quote/): one product list, quotations and their settings
+    function quoter() { return isStaff() && (me().role in ['admin', 'manager', 'sales'] || me().get('acc', false) == true); }
+    match /products/{id} {
+      allow read: if internal();
+      allow create, update: if (quoter() || fin())
+        && request.resource.data.name is string
+        && request.resource.data.price is number && request.resource.data.price >= 0;
+      allow delete: if seesAll();
+    }
+    match /quotations/{id} {
+      allow read, create, update: if quoter();
+      allow delete: if seesAll();
+    }
+    match /settings/{id} {
+      allow read: if quoter();
+      allow write: if seesAll();
+    }
     match /meta/{id} {
       allow read: if isStaff();
       allow write: if isAdmin();
@@ -121,7 +138,7 @@ service cloud.firestore {
     match /{collection}/{docId} {
       allow read, write: if isStaff()
         && me().role != 'external'
-        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves', 'rma', 'portal', 'portalReq']);
+        && !(collection in ['users', 'leads', 'txns', 'parties', 'projects', 'items', 'meta', 'visits', 'docs', 'pos', 'punches', 'tickets', 'leaves', 'rma', 'portal', 'portalReq', 'products', 'quotations', 'settings']);
     }
   }
 }
