@@ -1,0 +1,53 @@
+name: Deploy Firebase (rules, functions, auth settings)
+on:
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'storage.rules', 'functions/**', 'ops/**', 'firebase.json', '.github/workflows/deploy-firebase.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency: { group: firebase-deploy, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: hipzone-erp
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/368232533495/locations/global/workloadIdentityPools/github/providers/hipzone-erp
+          service_account: hz-deployer@hipzone-erp.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: What changed
+        id: ch
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "all=1" >> $GITHUB_OUTPUT; exit 0; fi
+          C=$(git diff --name-only HEAD~1 HEAD)
+          echo "$C"
+          echo "$C" | grep -q '^firestore.rules$' && echo "fs=1" >> $GITHUB_OUTPUT || true
+          echo "$C" | grep -q '^storage.rules$' && echo "st=1" >> $GITHUB_OUTPUT || true
+          echo "$C" | grep -q '^functions/' && echo "fn=1" >> $GITHUB_OUTPUT || true
+          echo "$C" | grep -q '^ops/auth-config.json$' && echo "auth=1" >> $GITHUB_OUTPUT || true
+          echo "$C" | grep -qE '^(firebase.json|.github/workflows/)' && echo "all=1" >> $GITHUB_OUTPUT || true
+      - name: Rules
+        if: steps.ch.outputs.fs || steps.ch.outputs.st || steps.ch.outputs.all
+        run: |
+          T=""; [ -n "${{ steps.ch.outputs.fs }}${{ steps.ch.outputs.all }}" ] && T="firestore:rules"
+          [ -n "${{ steps.ch.outputs.st }}${{ steps.ch.outputs.all }}" ] && T="${T:+$T,}storage"
+          npx -y firebase-tools@latest deploy --only "$T" --project $PROJECT --non-interactive
+      - name: Functions
+        if: steps.ch.outputs.fn || steps.ch.outputs.all
+        run: |
+          (cd functions && npm install --omit=dev --no-audit --no-fund)
+          npx -y firebase-tools@latest deploy --only functions --project $PROJECT --non-interactive --force
+      - name: Auth settings (SMS countries)
+        if: steps.ch.outputs.auth || steps.ch.outputs.all
+        run: |
+          curl -sf -X PATCH -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" -H "X-Goog-User-Project: $PROJECT" \
+            "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config?updateMask=smsRegionConfig" \
+            -d @ops/auth-config.json | head -c 400; echo

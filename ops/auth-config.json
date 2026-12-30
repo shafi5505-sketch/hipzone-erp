@@ -1,0 +1,3 @@
+{
+  "smsRegionConfig": { "allowlistOnly": { "allowedRegions": ["IN", "AE", "QA", "SA", "OM", "KW", "BH"] } }
+}
