@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="ml"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Hipzone Automation · Customer page</title><meta name="robots" content="noindex">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -21,8 +21,15 @@ select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:11px
 textarea,input{font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0}
 .stars{display:flex;gap:6px;justify-content:center;margin:10px 0}.stars button{width:auto;font-size:34px;background:none;padding:0 4px;color:#d3d7e0}.stars button.on{color:var(--gold)}
 .row{display:flex;justify-content:space-between;gap:8px}
+header{position:relative}#lang{position:absolute;top:16px;right:14px;width:auto;padding:7px 12px;font-size:13px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px}
+.vh{text-align:center;padding:14px 8px 6px;background:#fbf7ea;border:2px dashed var(--gold);border-radius:16px;margin:8px 0 12px}
+.mic{width:132px;height:132px;border-radius:50%;font-size:58px;line-height:1;padding:0;margin:4px auto 10px;display:flex;align-items:center;justify-content:center;background:var(--gold);color:var(--navy);box-shadow:0 6px 18px rgba(201,162,39,.45)}
+.mic.rec{background:var(--red)!important;color:#fff!important;animation:pulse 1.2s infinite}@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(192,57,43,.55)}70%{box-shadow:0 0 0 22px rgba(192,57,43,0)}100%{box-shadow:0 0 0 0 rgba(192,57,43,0)}}
+.vt{font-size:19px;font-weight:800}.vs{font-size:13px;color:var(--mut);margin-top:2px}.vp{margin-top:10px}.vp audio{width:100%}.vp .ghost{margin-top:8px}
+.or{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;margin:4px 0}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.big{font-size:18px;padding:16px}
 </style></head><body>
-<header><img src="logo-light.png" alt="Hipzone Automation" onerror="this.style.display='none'"><h1 id="hi">Welcome</h1><p>Your Hipzone service page</p></header>
+<header><img src="logo-light.png" alt="Hipzone Automation" onerror="this.style.display='none'"><button id="lang" type="button">English</button><h1 id="hi"></h1><p id="sub"></p></header>
 <main id="m"><p class="mut">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -31,99 +38,151 @@ textarea,input{font:inherit;width:100%;border:1px solid var(--line);border-radiu
 <script src="firebase-config.js"></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fd=d=>d?new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
-let tok=new URLSearchParams(location.search).get('t')||'';let D=null,db=null,au=null,conf=null;
+let LANG='ml';try{LANG=localStorage.getItem('hzLang')||'ml'}catch(e){}
+const fd=d=>d?new Date(d+'T00:00').toLocaleDateString(LANG==='ml'?'ml-IN':'en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
+const TX={
+ sub:['നിങ്ങളുടെ Hipzone സർവീസ് പേജ്','Your Hipzone service page'],
+ welcome:['സ്വാഗതം','Welcome'],hello:['നമസ്കാരം','Hello'],
+ loginT:['ഫോൺ നമ്പർ വെച്ച് ലോഗിൻ ചെയ്യുക','Log in with your phone'],
+ loginS:['Hipzone-ന് കൊടുത്ത നമ്പർ ഇടുക. ഒരു OTP കോഡ് SMS ആയി വരും.','Use the number you gave Hipzone. We will send a one-time code by SMS.'],
+ mob:['മൊബൈൽ നമ്പർ','Mobile number'],sendOtp:['OTP അയക്കുക','Send OTP'],sending:['അയക്കുന്നു…','Sending…'],
+ code6:['6 അക്ക കോഡ്','6-digit code'],verify:['ഉറപ്പാക്കി തുറക്കുക','Verify and open'],chg:['നമ്പർ മാറ്റുക','Change number'],
+ badNum:['നമ്പർ ശരിയാണോ എന്ന് നോക്കുക','Check the mobile number'],many:['പലതവണ ശ്രമിച്ചു. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.','Too many tries. Please wait and try again later.'],
+ notSent:['കോഡ് അയക്കാൻ പറ്റിയില്ല. വീണ്ടും ശ്രമിക്കുക.','Could not send the code. Please try again.'],enter6:['6 അക്ക കോഡ് ഇടുക','Enter the 6-digit code'],wrong:['കോഡ് തെറ്റാണ് അല്ലെങ്കിൽ സമയം കഴിഞ്ഞു','Wrong or expired code'],
+ loading:['തുറക്കുന്നു…','Loading…'],choose:['നിങ്ങളുടെ സൈറ്റ് തിരഞ്ഞെടുക്കുക','Choose your site'],
+ cT:['പരാതി അറിയിക്കാം','Raise a complaint'],
+ tap:['അമർത്തി പ്രശ്നം പറയൂ','Tap and tell us the problem'],tapS:['എഴുതേണ്ട, സംസാരിച്ചാൽ മതി','No need to type, just speak'],
+ stop:['നിർത്താൻ വീണ്ടും അമർത്തുക','Tap again to stop'],recd:['വോയിസ് റെഡി. കേട്ട് നോക്കാം','Voice ready. You can listen to it'],redo:['🔁 വീണ്ടും പറയുക','🔁 Record again'],
+ phoneRec:['ഫോണിലെ റെക്കോർഡർ തുറക്കും','Your phone recorder will open'],
+ micNo:['മൈക്ക് ഉപയോഗിക്കാൻ അനുവാദം കൊടുക്കുക (Allow).','Please allow the microphone.'],
+ orT:['അല്ലെങ്കിൽ','or'],photo:['📷 ഫോട്ടോ / വീഡിയോ','📷 Photo / video'],
+ typeP:['എഴുതാൻ താല്പര്യമുണ്ടെങ്കിൽ ഇവിടെ (നിർബന്ധമില്ല)','Type here if you prefer (optional)'],
+ cb:['തിരിച്ചു വിളിക്കേണ്ട നമ്പർ (നിർബന്ധമില്ല)','Phone number to call back (optional)'],
+ sendC:['✅ പരാതി അയക്കുക','✅ Send complaint'],sendingF:['അയക്കുന്നു… കാത്തിരിക്കുക','Sending… please wait'],
+ done:['കിട്ടി! ഞങ്ങളുടെ ടീം ഉടനെ വിളിക്കും.','Received! Our team will call you soon.'],
+ need:['പ്രശ്നം പറഞ്ഞ് റെക്കോർഡ് ചെയ്യുക, അല്ലെങ്കിൽ ഫോട്ടോ ഇടുക / എഴുതുക.','Please record your voice, add a photo, or type the problem.'],
+ failF:[' ഫയൽ അയക്കാൻ പറ്റിയില്ല. പരാതി കിട്ടിയിട്ടുണ്ട്. ഫോട്ടോ WhatsApp ചെയ്യുക: ',' file(s) could not be attached. Your complaint is registered; please WhatsApp it to '],
+ fail:['അയക്കാൻ പറ്റിയില്ല. WhatsApp ചെയ്യുക: ','Could not send. Please WhatsApp us on '],
+ sup:['ടെക്നിക്കൽ സപ്പോർട്ട്','Technical support'],call:['വിളിക്കുക','Call'],
+ max5:['പരമാവധി 5 ഫയലുകൾ','Up to 5 files'],bigV:['വീഡിയോ വലുതാണ്. 30 സെക്കന്റിൽ താഴെയുള്ളത് അയക്കുക.','This video is too big. Please send a shorter clip (under 30 seconds).'],
+ nf:['ഈ നമ്പർ കണ്ടില്ല: ','We could not find '],nfS:['ഒരുപക്ഷേ വീട്ടിലെ മറ്റാരുടെയെങ്കിലും നമ്പറിൽ ആയിരിക്കും സിസ്റ്റം. പ്രശ്നം പറയൂ, ഈ നമ്പറിൽ ഞങ്ങൾ വിളിക്കും.','Maybe the system was registered in another family member\'s number. Tell us the problem and we will call you on this number.'],
+ name:['നിങ്ങളുടെ പേര്','Your name'],place:['സ്ഥലം / സൈറ്റ്','Place / site'],nameReq:['പേര് ഇടുക','Please enter your name'],
+ out:['ലോഗൗട്ട്','Log out'],outTry:['ലോഗൗട്ട് / മറ്റൊരു നമ്പർ','Log out / try another number'],
+ inst:['നിങ്ങളുടെ ഇൻസ്റ്റലേഷൻ','Your installation'],installed:['ഇൻസ്റ്റാൾ ചെയ്തു','Installed'],visits:['സൈറ്റ് വിസിറ്റ് പൂർത്തിയായി','site visit(s) completed'],hand:['കൈമാറിയത്','handed over'],
+ wUntil:['വാറണ്ടി ഉണ്ട്, വരെ','Warranty valid until'],wEnd:['വാറണ്ടി കഴിഞ്ഞു','Warranty ended on'],
+ rma:['വാറണ്ടിക്ക് അയച്ച സാധനങ്ങൾ','Items sent for warranty'],sent:['അയച്ചത്','sent'],back:['തിരിച്ചു വരുന്നത്','expected back'],
+ myC:['നിങ്ങളുടെ പരാതികൾ','Your complaints'],hist:['സർവീസ് ചരിത്രം','Service history'],team:['ടീം','Team'],rateL:['ഈ സർവീസിന് റേറ്റിംഗ് കൊടുക്കുക','Rate this service'],
+ howW:['സർവീസ് എങ്ങനെയുണ്ടായിരുന്നു?','How was the service?'],anyN:['എന്തെങ്കിലും പറയാനുണ്ടോ? (നിർബന്ധമില്ല)','Anything we should know? (optional)'],sendR:['റേറ്റിംഗ് അയക്കുക','Send rating'],tapStars:['ആദ്യം നക്ഷത്രങ്ങൾ അമർത്തുക','Tap the stars first'],
+ thanks:['നന്ദി!','Thank you!'],gAsk:['Google-ലും ഇത് പറയാമോ? ഒരു മിനിറ്റ് മതി.','Would you share it on Google too? It takes a minute.'],gBtn:['Google റിവ്യൂ എഴുതുക','Write a Google review'],
+ happy:['Hipzone-ൽ തൃപ്തരാണോ?','Happy with Hipzone?'],happyS:['നിങ്ങളുടെ Google റിവ്യൂ മറ്റ് കുടുംബങ്ങൾക്ക് സഹായമാകും.','A Google review helps other families find us.'],
+ prep:['നിങ്ങളുടെ പേജ് തയ്യാറാക്കുന്നു. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും നോക്കുക, അല്ലെങ്കിൽ WhatsApp ചെയ്യുക.','Your page is being prepared. Please try again in a little while, or WhatsApp us.'],
+ exp:['ഈ ലിങ്ക് ശരിയല്ല. Hipzone-നോട് പുതിയ ലിങ്ക് ചോദിക്കുക.','This link has expired or is not valid. Please ask Hipzone for a new link.'],
+ net:['തുറക്കാൻ പറ്റിയില്ല. ഇന്റർനെറ്റ് നോക്കി വീണ്ടും ശ്രമിക്കുക.','Could not load. Check your internet and try again.'],
+ again:['വീണ്ടും ശ്രമിക്കുക','Please try again']};
+const T=k=>(TX[k]||[k,k])[LANG==='ml'?0:1];
+const ST={Completed:'പൂർത്തിയായി',Resolved:'പരിഹരിച്ചു',Closed:'അടച്ചു',Open:'തുറന്നത്',Assigned:'ടീമിനെ ഏൽപ്പിച്ചു','In progress':'പണി നടക്കുന്നു',Planned:'നിശ്ചയിച്ചു',Scheduled:'നിശ്ചയിച്ചു','Sent to company':'കമ്പനിക്ക് അയച്ചു','Given to customer':'തിരികെ നൽകി'};
+const stx=s=>LANG==='ml'&&ST[s]?ST[s]:s;
+let tok=new URLSearchParams(location.search).get('t')||'';let D=null,db=null,au=null,conf=null,REDRAW=null;
+function setHead(h){$('#hi').textContent=h;$('#sub').textContent=T('sub');$('#lang').textContent=LANG==='ml'?'English':'മലയാളം';document.documentElement.lang=LANG}
+$('#lang').onclick=()=>{LANG=LANG==='ml'?'en':'ml';try{localStorage.setItem('hzLang',LANG)}catch(e){}if(REDRAW)REDRAW()};
 function cls(s){return /Completed|Resolved|Closed|Given to customer/.test(s)?'ok':/Rejected|Declined/.test(s)?'bad':'warn'}
 const SUP='917012566008',SUPT='70125 66008';
-const supLine=()=>`<p class="sup">Technical support: <b>${SUPT}</b> · <a href="tel:+${SUP}">Call</a> · <a href="https://wa.me/${SUP}?text=${encodeURIComponent('Hi Hipzone, I need help'+(D&&D.name?' ('+D.name+')':''))}" target="_blank" rel="noopener">WhatsApp</a></p>`;
-const MED={};
-function mediaBox(k){MED[k]=[];return `<div class="md"><label>📷 Photo / video<input type="file" accept="image/*,video/*" multiple style="display:none" data-mf="${k}"></label><button type="button" data-mr="${k}">🎤 Record voice</button></div><div class="mdl" id="ml_${k}"></div>`}
-function drawMed(k){const el=$('#ml_'+k);if(el)el.innerHTML=MED[k].map((m,i)=>`<span>${m.type.startsWith('image')?'📷':m.type.startsWith('video')?'🎬':'🎤'} ${esc(m.label)}<b data-mx="${k}:${i}">✕</b></span>`).join('')}
+const supLine=()=>`<p class="sup">${T('sup')}: <b>${SUPT}</b> · <a href="tel:+${SUP}">${T('call')}</a> · <a href="https://wa.me/${SUP}?text=${encodeURIComponent('Hi Hipzone, I need help'+(D&&D.name?' ('+D.name+')':''))}" target="_blank" rel="noopener">WhatsApp</a></p>`;
+const MED={},VOICE={};const canRec=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+function voiceBox(k){if(!(k in VOICE))VOICE[k]=null;const v=VOICE[k];
+ const mic=canRec?`<button type="button" class="mic" data-mr="${k}" aria-label="${esc(T('tap'))}">🎤</button>`:`<label class="mic btn" aria-label="${esc(T('tap'))}">🎤<input type="file" accept="audio/*" capture style="display:none" data-ma="${k}"></label>`;
+ return `<div class="vh">${mic}<div class="vt" id="vt_${k}">${v?T('recd'):T('tap')}</div><div class="vs" id="vs_${k}">${canRec?T('tapS'):T('phoneRec')}</div><div class="vp" id="vp_${k}">${v?vPrev(k):''}</div></div>`}
+function vPrev(k){const v=VOICE[k];if(!v)return'';if(!v.url)v.url=URL.createObjectURL(v.blob);return `<audio src="${v.url}" controls></audio><button type="button" class="ghost" data-vx="${k}">${T('redo')}</button>`}
+function drawVoice(k){const v=VOICE[k];$('#vt_'+k).textContent=v?T('recd'):T('tap');$('#vp_'+k).innerHTML=v?vPrev(k):''}
+function mediaBox(k){if(!MED[k])MED[k]=[];return `<div class="or">${T('orT')}</div><div class="md"><label>${T('photo')}<input type="file" accept="image/*,video/*" multiple style="display:none" data-mf="${k}"></label></div><div class="mdl" id="ml_${k}"></div>`}
+function drawMed(k){const el=$('#ml_'+k);if(el)el.innerHTML=MED[k].map((m,i)=>`<span>${m.type.startsWith('image')?'📷':'🎬'} ${esc(m.label)}<b data-mx="${k}:${i}">✕</b></span>`).join('')}
 async function shrink(f){if(!f.type.startsWith('image/')||f.size<600e3)return f;try{const bm=await createImageBitmap(f),sc=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=bm.width*sc;c.height=bm.height*sc;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.82))}catch(e){return f}}
 let REC=null;
-document.addEventListener('change',async e=>{const k=e.target.dataset&&e.target.dataset.mf;if(!k)return;for(const f of e.target.files){if(MED[k].length>=5){alert('Up to 5 files');break}
- if(f.type.startsWith('video/')&&f.size>40e6){alert('This video is too big. Please send a shorter clip (under 30 seconds).');continue}
+document.addEventListener('change',async e=>{const d=e.target.dataset||{};
+ if(d.ma){const f=e.target.files[0];if(f){if(f.size>25e6){alert(T('bigV'));return}VOICE[d.ma]={blob:f,type:f.type||'audio/mp4'};drawVoice(d.ma)}e.target.value='';return}
+ const k=d.mf;if(!k)return;for(const f of e.target.files){if(MED[k].length>=5){alert(T('max5'));break}
+ if(f.type.startsWith('video/')&&f.size>40e6){alert(T('bigV'));continue}
  const b=await shrink(f);MED[k].push({blob:b,type:b.type||f.type,label:f.type.startsWith('video')?'Video':'Photo'})}e.target.value='';drawMed(k)});
 document.addEventListener('click',async e=>{const x=e.target.closest('[data-mx]');if(x){const[k,i]=x.dataset.mx.split(':');MED[k].splice(+i,1);drawMed(k);return}
+ const vx=e.target.closest('[data-vx]');if(vx){VOICE[vx.dataset.vx]=null;drawVoice(vx.dataset.vx);return}
  const r=e.target.closest('[data-mr]');if(!r)return;const k=r.dataset.mr;
  if(REC){REC.stop();return}
- if(!navigator.mediaDevices||!window.MediaRecorder){alert('Voice recording is not supported on this phone. Please type the problem or send a video.');return}
  try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),ch=[],mt=['audio/mp4','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
-  const mr=new MediaRecorder(st,mt?{mimeType:mt}:{});REC=mr;const t0=Date.now();r.classList.add('rec');const tick=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);r.textContent='⏹ Stop ('+s+'s)';if(s>=120)mr.stop()},500);
-  mr.ondataavailable=ev=>ch.push(ev.data);mr.onstop=()=>{clearInterval(tick);st.getTracks().forEach(t=>t.stop());REC=null;r.classList.remove('rec');r.textContent='🎤 Record voice';
-   const b=new Blob(ch,{type:mr.mimeType||mt||'audio/webm'});if(b.size>1000){MED[k].push({blob:b,type:b.type,label:'Voice '+Math.round((Date.now()-t0)/1000)+'s'});drawMed(k)}};mr.start()}
- catch(err){alert('Please allow the microphone to record your voice.')}});
-async function upMedia(k,folder,rid){const out=[];if(!MED[k]||!MED[k].length)return{media:out,failed:0};let failed=0;const stor=window.PAPP.storage();
- for(let i=0;i<MED[k].length;i++){const m=MED[k][i],ext=(m.type.split('/')[1]||'bin').split(';')[0].replace('quicktime','mov').replace('jpeg','jpg'),path=`portal/${folder}/${rid}/${i+1}.${ext}`;
-  try{await stor.ref(path).put(m.blob,{contentType:m.type.split(';')[0]});out.push({p:path,t:m.type.split(';')[0].split('/')[0],s:m.blob.size})}catch(e){console.log('upload',e);failed++}}
+  const mr=new MediaRecorder(st,mt?{mimeType:mt}:{});REC=mr;const t0=Date.now();r.classList.add('rec');r.textContent='⏹';$('#vs_'+k).textContent=T('stop');
+  const tick=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);$('#vt_'+k).textContent='🔴 '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(s>=180)mr.stop()},400);
+  mr.ondataavailable=ev=>ch.push(ev.data);mr.onstop=()=>{clearInterval(tick);st.getTracks().forEach(t=>t.stop());REC=null;r.classList.remove('rec');r.textContent='🎤';$('#vs_'+k).textContent=T('tapS');
+   const b=new Blob(ch,{type:mr.mimeType||mt||'audio/webm'});if(b.size>1000)VOICE[k]={blob:b,type:b.type,sec:Math.round((Date.now()-t0)/1000)};drawVoice(k)};mr.start()}
+ catch(err){alert(T('micNo'))}});
+async function upMedia(k,folder,rid){const out=[],list=[...(VOICE[k]?[VOICE[k]]:[]),...(MED[k]||[])];if(!list.length)return{media:out,failed:0};let failed=0;const stor=window.PAPP.storage();
+ for(let i=0;i<list.length;i++){const m=list[i],ty=(m.type||'').split(';')[0],ext=(ty.split('/')[1]||'bin').replace('quicktime','mov').replace('jpeg','jpg').replace('mpeg','mp3').replace('x-m4a','m4a'),path=`portal/${folder}/${rid}/${i+1}.${ext}`;
+  try{await stor.ref(path).put(m.blob,{contentType:ty||'application/octet-stream'});out.push({p:path,t:ty.split('/')[0],s:m.blob.size})}catch(e){console.log('upload',e);failed++}}
  return{media:out,failed}}
+const hasAny=(k,t)=>t.length>=5||VOICE[k]||(MED[k]&&MED[k].length);
+const clearK=k=>{VOICE[k]=null;MED[k]=[];drawVoice(k);drawMed(k)};
 async function send(d,k){const ref=db.collection('portalReq').doc();let up={media:[],failed:0};if(k)up=await upMedia(k,tok,ref.id);
  await ref.set({token:tok,createdAt:Date.now(),...d,...(up.media.length?{media:up.media}:{})});return up}
-function draw(){const rate=(location.hash.match(/rate=([\w-]+)/)||[])[1];const job=rate&&D.jobs.find(j=>j.id===rate);
- $('#hi').textContent='Hello '+(D.name||'');
- const wa=`https://wa.me/${esc(D.support)}?text=${encodeURIComponent('Hi Hipzone, I need help with my system ('+(D.name||'')+')')}`;
- $('#m').innerHTML=`${job&&!job.rated&&!sessionStorage.getItem('r'+rate)?`<div class="card" style="border:2px solid var(--gold)"><b>How was the service on ${esc(fd(job.date))}?</b><div class="small mut">${esc(job.title)}</div>
-  <div class="stars" id="st">${[1,2,3,4,5].map(n=>`<button data-s="${n}" aria-label="${n} stars">★</button>`).join('')}</div><textarea id="rc" placeholder="Anything we should know? (optional)"></textarea><button id="rs">Send rating</button></div>`:''}
+function complaintCard(k,extra){return `<div class="card"><b style="font-size:18px">${T('cT')}</b>${extra||''}${voiceBox(k)}${mediaBox(k)}
+ <textarea id="ct_${k}" rows="2" placeholder="${esc(T('typeP'))}"></textarea>${k==='k'?`<input id="cp" type="tel" placeholder="${esc(T('cb'))}">`:''}
+ <button id="cs_${k}" class="big">${T('sendC')}</button>${supLine()}</div>`}
+async function doSend(k,fn){const b=$('#cs_'+k),t=$('#ct_'+k).value.trim();if(!hasAny(k,t)){alert(T('need'));return}
+ b.disabled=true;b.textContent=T('sendingF');try{const r=await fn(t);$('#ct_'+k).value='';clearK(k);b.textContent=T('done');if(r.failed)alert(r.failed+T('failF')+SUPT)}
+ catch(e){console.log(e);alert(T('fail')+SUPT);b.disabled=false;b.textContent=T('sendC')}}
+function draw(){REDRAW=draw;const rate=(location.hash.match(/rate=([\w-]+)/)||[])[1];const job=rate&&D.jobs.find(j=>j.id===rate);
+ setHead(T('hello')+' '+(D.name||''));
+ $('#m').innerHTML=`${job&&!job.rated&&!sessionStorage.getItem('r'+rate)?`<div class="card" style="border:2px solid var(--gold)"><b>${T('howW')} (${esc(fd(job.date))})</b><div class="small mut">${esc(job.title)}</div>
+  <div class="stars" id="st">${[1,2,3,4,5].map(n=>`<button data-s="${n}" aria-label="${n} stars">★</button>`).join('')}</div><textarea id="rc" placeholder="${esc(T('anyN'))}"></textarea><button id="rs">${T('sendR')}</button></div>`:''}
  <div id="thanks"></div>
- <div class="card"><b>Raise a complaint</b><p class="small mut" style="margin:4px 0 8px">Tell us what is wrong. Add a photo or video, or just record your voice. Our team will call you back.</p>
-  <textarea id="ct" rows="3" placeholder="What is the problem? e.g. Camera 3 not showing at night"></textarea>${mediaBox('k')}<input id="cp" type="tel" placeholder="Phone number to call back (optional)">
-  <button id="cs">Register complaint</button>${supLine()}</div>
- ${D.projects.length?`<h2>Your installation</h2>${D.projects.map(p=>{const live=p.warrantyUntil&&p.warrantyUntil>=new Date().toISOString().slice(0,10);return `<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="chip ${p.handover?'ok':'warn'}">${p.handover?'Installed':esc(p.stage)}</span></div>
-  <div class="small mut">${p.visits} site visit${p.visits==1?'':'s'} completed${p.handover?' · handed over '+esc(fd(p.handover)):''}</div>${p.warrantyUntil?`<div class="small" style="margin-top:4px">Warranty ${live?'valid until':'ended on'} <b>${esc(fd(p.warrantyUntil))}</b></div>`:''}</div>`}).join('')}`:''}
- ${D.rma.length?`<h2>Items sent for warranty</h2>${D.rma.map(r=>`<div class="card"><div class="row"><b>${esc(r.item)}</b><span class="chip ${cls(r.status)}">${esc(r.status)}</span></div><div class="small mut">${esc(r.no)}${r.sentOn?' · sent '+esc(fd(r.sentOn)):''}${r.expectedOn&&r.status==='Sent to company'?' · expected back '+esc(fd(r.expectedOn)):''}</div></div>`).join('')}`:''}
- ${D.tickets.length?`<h2>Your complaints</h2>${D.tickets.map(t=>`<div class="card"><div class="row"><b>${esc(t.no)}</b><span class="chip ${cls(t.status)}">${esc(t.status)}</span></div><div class="small">${esc(t.issue)}</div><div class="small mut">${esc(fd(t.date))} · ${esc(t.cat)}</div></div>`).join('')}`:''}
- ${D.jobs.length?`<h2>Service history</h2>${D.jobs.map(j=>`<div class="card"><div class="row"><b>${esc(fd(j.date))}</b><span class="chip ${cls(j.status)}">${esc(j.status)}</span></div><div class="small">${esc(j.title)}</div>${j.who.length?`<div class="small mut">Team: ${esc(j.who.join(', '))}</div>`:''}${j.note?`<div class="small" style="margin-top:4px">${esc(j.note)}</div>`:''}${j.status==='Completed'&&!j.rated&&!sessionStorage.getItem('r'+j.id)?`<a href="#rate=${esc(j.id)}" class="small">Rate this service</a>`:''}</div>`).join('')}`:''}
- ${D.review?`<div class="card" style="text-align:center"><b>Happy with Hipzone?</b><p class="small mut">A Google review helps other families find us.</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">Write a Google review</a></div>`:''}
- <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai${au&&au.currentUser?' · <a href="#" id="so">Log out</a>':''}</p>`;
+ ${complaintCard('k')}
+ ${D.projects.length?`<h2>${T('inst')}</h2>${D.projects.map(p=>{const live=p.warrantyUntil&&p.warrantyUntil>=new Date().toISOString().slice(0,10);return `<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="chip ${p.handover?'ok':'warn'}">${p.handover?T('installed'):esc(stx(p.stage))}</span></div>
+  <div class="small mut">${p.visits} ${T('visits')}${p.handover?' · '+T('hand')+' '+esc(fd(p.handover)):''}</div>${p.warrantyUntil?`<div class="small" style="margin-top:4px">${live?T('wUntil'):T('wEnd')} <b>${esc(fd(p.warrantyUntil))}</b></div>`:''}</div>`}).join('')}`:''}
+ ${D.rma.length?`<h2>${T('rma')}</h2>${D.rma.map(r=>`<div class="card"><div class="row"><b>${esc(r.item)}</b><span class="chip ${cls(r.status)}">${esc(stx(r.status))}</span></div><div class="small mut">${esc(r.no)}${r.sentOn?' · '+T('sent')+' '+esc(fd(r.sentOn)):''}${r.expectedOn&&r.status==='Sent to company'?' · '+T('back')+' '+esc(fd(r.expectedOn)):''}</div></div>`).join('')}`:''}
+ ${D.tickets.length?`<h2>${T('myC')}</h2>${D.tickets.map(t=>`<div class="card"><div class="row"><b>${esc(t.no)}</b><span class="chip ${cls(t.status)}">${esc(stx(t.status))}</span></div><div class="small">${esc(t.issue)}</div><div class="small mut">${esc(fd(t.date))} · ${esc(t.cat)}</div></div>`).join('')}`:''}
+ ${D.jobs.length?`<h2>${T('hist')}</h2>${D.jobs.map(j=>`<div class="card"><div class="row"><b>${esc(fd(j.date))}</b><span class="chip ${cls(j.status)}">${esc(stx(j.status))}</span></div><div class="small">${esc(j.title)}</div>${j.who.length?`<div class="small mut">${T('team')}: ${esc(j.who.join(', '))}</div>`:''}${j.note?`<div class="small" style="margin-top:4px">${esc(j.note)}</div>`:''}${j.status==='Completed'&&!j.rated&&!sessionStorage.getItem('r'+j.id)?`<a href="#rate=${esc(j.id)}" class="small">${T('rateL')}</a>`:''}</div>`).join('')}`:''}
+ ${D.review?`<div class="card" style="text-align:center"><b>${T('happy')}</b><p class="small mut">${T('happyS')}</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">${T('gBtn')}</a></div>`:''}
+ <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai${au&&au.currentUser?` · <a href="#" id="so">${T('out')}</a>`:''}</p>`;
  const so=$('#so');if(so)so.onclick=async e=>{e.preventDefault();await au.signOut();location.href=location.pathname};
  let stars=0;const st=$('#st');if(st)st.onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;stars=+b.dataset.s;st.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.s<=stars))};
- const rs=$('#rs');if(rs)rs.onclick=async()=>{if(!stars){alert('Tap the stars first');return}rs.disabled=true;try{await send({kind:'rating',job:rate,stars,comment:$('#rc').value.trim().slice(0,1000)});sessionStorage.setItem('r'+rate,1);history.replaceState(null,'',location.pathname+location.search);draw();
-  $('#thanks').innerHTML=`<div class="card" style="text-align:center"><b>Thank you!</b>${D.review?`<p class="small mut">Would you share it on Google too? It takes a minute.</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">Write a Google review</a>`:''}</div>`}catch(e){alert('Could not send. Please try again.');rs.disabled=false}};
- $('#cs').onclick=async()=>{const t=$('#ct').value.trim();if(t.length<5&&!MED.k.length){alert('Please describe the problem, or add a photo, video or voice note');return}$('#cs').disabled=true;$('#cs').textContent=MED.k.length?'Sending files…':'Sending…';
-  try{const r=await send({kind:'complaint',text:(t||'(see attached)').slice(0,1500),phone:$('#cp').value.replace(/\D/g,'').slice(0,13)},'k');$('#ct').value='';MED.k=[];drawMed('k');$('#cs').textContent='Registered. We will call you soon.';if(r.failed)alert(r.failed+' file(s) could not be attached. Your complaint is registered; please WhatsApp the photo to '+SUPT+'.')}
-  catch(e){console.log(e);alert('Could not send. Please WhatsApp us on '+SUPT+'.');$('#cs').disabled=false;$('#cs').textContent='Register complaint'}}}
+ const rs=$('#rs');if(rs)rs.onclick=async()=>{if(!stars){alert(T('tapStars'));return}rs.disabled=true;try{await send({kind:'rating',job:rate,stars,comment:$('#rc').value.trim().slice(0,1000)});sessionStorage.setItem('r'+rate,1);history.replaceState(null,'',location.pathname+location.search);draw();
+  $('#thanks').innerHTML=`<div class="card" style="text-align:center"><b>${T('thanks')}</b>${D.review?`<p class="small mut">${T('gAsk')}</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">${T('gBtn')}</a>`:''}</div>`}catch(e){alert(T('again'));rs.disabled=false}};
+ $('#cs_k').onclick=()=>doSend('k',t=>send({kind:'complaint',text:(t||(VOICE.k?'(voice message)':'(see attached)')).slice(0,1500),phone:$('#cp').value.replace(/\D/g,'').slice(0,13)},'k'))}
 const CC=[['91','India +91'],['971','UAE +971'],['974','Qatar +974'],['966','Saudi +966'],['968','Oman +968'],['965','Kuwait +965'],['973','Bahrain +973']];
-const msg=h=>{$('#m').innerHTML=`<div class="card">${h}</div>`};
-async function openPage(t){tok=t;const s=await db.collection('portal').doc(t).get();if(!s.exists){msg('Your page is being prepared. Please try again in a little while, or WhatsApp us.');return false}
+const msg=k=>{REDRAW=()=>msg(k);setHead(T('welcome'));$('#m').innerHTML=`<div class="card">${T(k)}</div>`};
+async function openPage(t){tok=t;const s=await db.collection('portal').doc(t).get();if(!s.exists){msg('prep');return false}
  D={jobs:[],tickets:[],projects:[],rma:[],...s.data()};draw();addEventListener('hashchange',draw);return true}
-function loginForm(){$('#hi').textContent='Welcome';
- $('#m').innerHTML=`<div class="card"><b>Log in with your phone</b><p class="small mut" style="margin:4px 0 8px">Use the number you gave Hipzone. We will send a one-time code by SMS.</p>
- <div class="ph"><select id="cc">${CC.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select><input id="pn" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="Mobile number"></div>
- <button id="sendc">Send OTP</button><div id="rc"></div>
- <div id="cw" style="display:none;margin-top:10px"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"><button id="ver">Verify and open</button><a href="#" id="again" class="small" style="display:block;text-align:center;margin-top:8px">Change number</a></div>
+function loginForm(){REDRAW=loginForm;setHead(T('welcome'));
+ $('#m').innerHTML=`<div class="card"><b>${T('loginT')}</b><p class="small mut" style="margin:4px 0 8px">${T('loginS')}</p>
+ <div class="ph"><select id="cc">${CC.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select><input id="pn" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="${esc(T('mob'))}"></div>
+ <button id="sendc" class="big">${T('sendOtp')}</button><div id="rc"></div>
+ <div id="cw" style="display:none;margin-top:10px"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${esc(T('code6'))}"><button id="ver" class="big">${T('verify')}</button><a href="#" id="again" class="small" style="display:block;text-align:center;margin-top:8px">${T('chg')}</a></div>
  <p class="small mut" id="err" style="color:var(--red)"></p></div>
  <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai</p>`;
  const err=t=>{$('#err').textContent=t};let rv=null;
  $('#sendc').onclick=async()=>{err('');let n=$('#pn').value.replace(/\D/g,'').replace(/^0+/,'');const cc=$('#cc').value;if(n.startsWith(cc)&&n.length>10)n=n.slice(cc.length);
-  if(n.length<7||n.length>11){err('Check the mobile number');return}const ph='+'+cc+n;
-  $('#sendc').disabled=true;$('#sendc').textContent='Sending…';
+  if(n.length<7||n.length>11){err(T('badNum'));return}const ph='+'+cc+n;
+  $('#sendc').disabled=true;$('#sendc').textContent=T('sending');
   try{if(!rv){rv=new firebase.auth.RecaptchaVerifier('rc',{size:'invisible'},window.PAPP);}conf=await au.signInWithPhoneNumber(ph,rv);
    $('#cw').style.display='block';$('#sendc').style.display='none';$('#code').focus()}
-  catch(e){console.log(e);err(e.code==='auth/too-many-requests'?'Too many tries. Please wait and try again later.':e.code==='auth/invalid-phone-number'?'This number does not look right.':'Could not send the code. Please try again. ('+(e.code||e.message||'error').replace('auth/','')+')');$('#sendc').disabled=false;$('#sendc').textContent='Send OTP';try{rv.clear()}catch(x){}rv=null;$('#rc').innerHTML=''}};
- $('#ver').onclick=async()=>{err('');const c=$('#code').value.replace(/\D/g,'');if(c.length!==6){err('Enter the 6-digit code');return}
-  $('#ver').disabled=true;try{await conf.confirm(c)}catch(e){err('Wrong or expired code');$('#ver').disabled=false}};
+  catch(e){console.log(e);err(e.code==='auth/too-many-requests'?T('many'):e.code==='auth/invalid-phone-number'?T('badNum'):T('notSent')+' ('+(e.code||e.message||'error').replace('auth/','')+')');$('#sendc').disabled=false;$('#sendc').textContent=T('sendOtp');try{rv.clear()}catch(x){}rv=null;$('#rc').innerHTML=''}};
+ $('#ver').onclick=async()=>{err('');const c=$('#code').value.replace(/\D/g,'');if(c.length!==6){err(T('enter6'));return}
+  $('#ver').disabled=true;try{await conf.confirm(c)}catch(e){err(T('wrong'));$('#ver').disabled=false}};
  $('#again').onclick=e=>{e.preventDefault();loginForm()}}
-async function afterLogin(u){const ph=u.phoneNumber;$('#m').innerHTML='<p class="mut">Loading…</p>';
+async function afterLogin(u){const ph=u.phoneNumber;$('#m').innerHTML=`<p class="mut">${T('loading')}</p>`;
  let list=[];try{const s=await db.collection('portalPhone').doc(ph).get();if(s.exists)list=s.data().list||[]}catch(e){console.log(e)}
  if(list.length===1){await openPage(list[0].t);return}
- if(list.length>1){$('#hi').textContent='Choose your site';$('#m').innerHTML=list.map((x,i)=>`<button class="ghost" style="margin:8px 0" data-i="${i}">${esc(x.name)}</button>`).join('');
+ if(list.length>1){const pick=()=>{REDRAW=pick;setHead(T('choose'));$('#m').innerHTML=list.map((x,i)=>`<button class="ghost big" style="margin:8px 0" data-i="${i}">${esc(x.name)}</button>`).join('')};pick();
   $('#m').onclick=e=>{const b=e.target.closest('[data-i]');if(b){$('#m').onclick=null;openPage(list[+b.dataset.i].t)}};return}
  unknown(ph)}
-function unknown(ph){$('#hi').textContent='Welcome';
- $('#m').innerHTML=`<div class="card"><b>We could not find ${esc(ph)}</b><p class="small mut" style="margin:4px 0 8px">Maybe the system was registered in another family member's number. Tell us what is wrong and our team will call you on this number.</p>
- <input id="un" placeholder="Your name"><input id="up" placeholder="Place / site"><textarea id="ut" rows="3" placeholder="What is the problem? e.g. Gate not opening"></textarea>${mediaBox('u')}<button id="us">Register complaint</button>
- ${supLine()}</div>
- <p class="small mut" style="text-align:center"><a href="#" id="so">Log out / try another number</a></p>`;
+function unknown(ph){REDRAW=()=>unknown(ph);setHead(T('welcome'));
+ $('#m').innerHTML=complaintCard('u',`<p class="small" style="margin:6px 0 4px"><b>${T('nf')}${esc(ph)}</b></p><p class="small mut" style="margin:0 0 8px">${T('nfS')}</p><input id="un" placeholder="${esc(T('name'))}"><input id="up" placeholder="${esc(T('place'))}">`)+
+ `<p class="small mut" style="text-align:center"><a href="#" id="so">${T('outTry')}</a></p>`;
  $('#so').onclick=async e=>{e.preventDefault();await au.signOut()};
- $('#us').onclick=async()=>{const n=$('#un').value.trim(),t=$('#ut').value.trim();if(!n){alert('Please enter your name');return}if(t.length<5&&!MED.u.length){alert('Please describe the problem, or add a photo, video or voice note');return}
-  $('#us').disabled=true;$('#us').textContent='Sending…';try{const ref=db.collection('portalReq').doc(),up=await upMedia('u',ph,ref.id);
-   await ref.set({kind:'complaint',authPhone:ph,name:n.slice(0,80),place:$('#up').value.trim().slice(0,120),text:(t||'(see attached)').slice(0,1500),createdAt:Date.now(),...(up.media.length?{media:up.media}:{})});$('#us').textContent='Registered. We will call you soon.';
-   if(up.failed)alert(up.failed+' file(s) could not be attached. Your complaint is registered; please WhatsApp the photo to '+SUPT+'.')}
-  catch(e){console.log(e);alert('Could not send. Please WhatsApp us on '+SUPT+'.');$('#us').disabled=false;$('#us').textContent='Register complaint'}}}
-(async()=>{if(!window.firebase||!window.FIREBASE_CONFIG){msg('Could not load. Check your internet and try again.');return}
+ $('#cs_u').onclick=()=>{const n=$('#un').value.trim();if(!n){alert(T('nameReq'));return}
+  doSend('u',async t=>{const ref=db.collection('portalReq').doc(),up=await upMedia('u',ph,ref.id);
+   await ref.set({kind:'complaint',authPhone:ph,name:n.slice(0,80),place:$('#up').value.trim().slice(0,120),text:(t||(VOICE.u?'(voice message)':'(see attached)')).slice(0,1500),createdAt:Date.now(),...(up.media.length?{media:up.media}:{})});return up})}}
+(async()=>{setHead(T('welcome'));if(!window.firebase||!window.FIREBASE_CONFIG){msg('net');return}
  // own app instance so this login never touches a staff login on the same phone
  const app=firebase.initializeApp(window.FIREBASE_CONFIG,'portal');window.PAPP=app;db=app.firestore();
- if(tok){try{await openPage(tok)||msg('This link has expired or is not valid. Please ask Hipzone for a new link.')}catch(e){msg('Could not load. Check your internet and try again.')}return}
+ if(tok){try{await openPage(tok)||msg('exp')}catch(e){msg('net')}return}
  au=app.auth();au.useDeviceLanguage();
- au.onAuthStateChanged(u=>{if(u&&u.phoneNumber)afterLogin(u).catch(e=>{console.log(e);msg('Could not load. Check your internet and try again.')});else loginForm()})})();
+ au.onAuthStateChanged(u=>{if(u&&u.phoneNumber)afterLogin(u).catch(e=>{console.log(e);msg('net')});else loginForm()})})();
 </script></body></html>
