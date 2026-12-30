@@ -11,6 +11,23 @@ service firebase.storage {
       allow create: if staff() && request.resource.size < 25 * 1024 * 1024;
       allow delete: if staff();
     }
+    // Complaint photos, videos and voice notes from the customer page.
+    // folder = the customer's page token (must exist) or their OTP-verified phone number.
+    match /portal/{folder}/{req}/{file} {
+      function staff3() {
+        return request.auth != null && request.auth.token.email != null
+          && firestore.exists(/databases/(default)/documents/users/$(request.auth.token.email.lower()));
+      }
+      function okFile() {
+        return request.resource.size < 40 * 1024 * 1024
+          && request.resource.contentType.matches('(image|video|audio)/.*');
+      }
+      allow read: if staff3();
+      allow create: if okFile() && (
+        firestore.exists(/databases/(default)/documents/portal/$(folder))
+        || (request.auth != null && request.auth.token.phone_number == folder));
+      allow delete: if staff3();
+    }
     // Odometer photos: each person uploads only into their own folder
     match /odometer/{email}/{file} {
       function staff2() {

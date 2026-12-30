@@ -136,14 +136,16 @@ service cloud.firestore {
       // a number we do not know yet, verified by OTP
       allow create: if request.auth != null && request.auth.token.phone_number is string
         && request.resource.data.authPhone == request.auth.token.phone_number
-        && request.resource.data.keys().hasOnly(['kind', 'authPhone', 'name', 'place', 'text', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['kind', 'authPhone', 'name', 'place', 'text', 'createdAt', 'media'])
+        && (!('media' in request.resource.data) || (request.resource.data.media is list && request.resource.data.media.size() <= 5))
         && request.resource.data.kind == 'complaint'
         && request.resource.data.text is string && request.resource.data.text.size() <= 1500
         && request.resource.data.name is string && request.resource.data.name.size() <= 80
         && (!('place' in request.resource.data) || request.resource.data.place.size() <= 120);
       allow create: if request.resource.data.token is string
         && exists(/databases/$(database)/documents/portal/$(request.resource.data.token))
-        && request.resource.data.keys().hasOnly(['token', 'kind', 'text', 'phone', 'job', 'stars', 'comment', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['token', 'kind', 'text', 'phone', 'job', 'stars', 'comment', 'createdAt', 'media'])
+        && (!('media' in request.resource.data) || (request.resource.data.media is list && request.resource.data.media.size() <= 5))
         && request.resource.data.kind in ['complaint', 'rating']
         && (!('text' in request.resource.data) || request.resource.data.text.size() <= 1500)
         && (!('comment' in request.resource.data) || request.resource.data.comment.size() <= 1000);

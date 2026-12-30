@@ -13,6 +13,9 @@ h2{font-size:16px;margin:18px 4px 6px}.mut{color:var(--mut)}.small{font-size:13p
 .ok{background:#e3f4ea;color:var(--grn)}.warn{background:#fdf0d8;color:#8a5a00}.bad{background:#fbe5e2;color:var(--red)}
 button,.btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16px;background:var(--gold);color:var(--navy);width:100%;cursor:pointer;text-decoration:none;display:block;text-align:center}
 .ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+select{font:inherit;}.md{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}.md button,.md label{flex:1;min-width:130px;background:#fff;border:1px solid var(--line);color:var(--ink,#0b1f3a);font-weight:600;border-radius:10px;padding:11px;text-align:center;cursor:pointer;margin:0}
+.mdl{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.mdl span{background:#eef2f7;border-radius:8px;padding:6px 8px;font-size:13px}.mdl b{cursor:pointer;margin-left:6px;color:#c0392b}.rec{background:#c0392b!important;color:#fff!important}
+.sup{text-align:center;font-size:14px;margin:10px 0 0}.sup a{font-weight:700}
 select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0;background:#fff}
 .ph{display:grid;grid-template-columns:96px 1fr;gap:8px}
 textarea,input{font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;margin:6px 0}
@@ -24,22 +27,47 @@ textarea,input{font:inherit;width:100%;border:1px solid var(--line);border-radiu
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fd=d=>d?new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
 let tok=new URLSearchParams(location.search).get('t')||'';let D=null,db=null,au=null,conf=null;
 function cls(s){return /Completed|Resolved|Closed|Given to customer/.test(s)?'ok':/Rejected|Declined/.test(s)?'bad':'warn'}
-async function send(d){await db.collection('portalReq').add({token:tok,createdAt:Date.now(),...d})}
+const SUP='917012566008',SUPT='70125 66008';
+const supLine=()=>`<p class="sup">Technical support: <b>${SUPT}</b> · <a href="tel:+${SUP}">Call</a> · <a href="https://wa.me/${SUP}?text=${encodeURIComponent('Hi Hipzone, I need help'+(D&&D.name?' ('+D.name+')':''))}" target="_blank" rel="noopener">WhatsApp</a></p>`;
+const MED={};
+function mediaBox(k){MED[k]=[];return `<div class="md"><label>📷 Photo / video<input type="file" accept="image/*,video/*" multiple style="display:none" data-mf="${k}"></label><button type="button" data-mr="${k}">🎤 Record voice</button></div><div class="mdl" id="ml_${k}"></div>`}
+function drawMed(k){const el=$('#ml_'+k);if(el)el.innerHTML=MED[k].map((m,i)=>`<span>${m.type.startsWith('image')?'📷':m.type.startsWith('video')?'🎬':'🎤'} ${esc(m.label)}<b data-mx="${k}:${i}">✕</b></span>`).join('')}
+async function shrink(f){if(!f.type.startsWith('image/')||f.size<600e3)return f;try{const bm=await createImageBitmap(f),sc=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=bm.width*sc;c.height=bm.height*sc;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.82))}catch(e){return f}}
+let REC=null;
+document.addEventListener('change',async e=>{const k=e.target.dataset&&e.target.dataset.mf;if(!k)return;for(const f of e.target.files){if(MED[k].length>=5){alert('Up to 5 files');break}
+ if(f.type.startsWith('video/')&&f.size>40e6){alert('This video is too big. Please send a shorter clip (under 30 seconds).');continue}
+ const b=await shrink(f);MED[k].push({blob:b,type:b.type||f.type,label:f.type.startsWith('video')?'Video':'Photo'})}e.target.value='';drawMed(k)});
+document.addEventListener('click',async e=>{const x=e.target.closest('[data-mx]');if(x){const[k,i]=x.dataset.mx.split(':');MED[k].splice(+i,1);drawMed(k);return}
+ const r=e.target.closest('[data-mr]');if(!r)return;const k=r.dataset.mr;
+ if(REC){REC.stop();return}
+ if(!navigator.mediaDevices||!window.MediaRecorder){alert('Voice recording is not supported on this phone. Please type the problem or send a video.');return}
+ try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),ch=[],mt=['audio/mp4','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+  const mr=new MediaRecorder(st,mt?{mimeType:mt}:{});REC=mr;const t0=Date.now();r.classList.add('rec');const tick=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);r.textContent='⏹ Stop ('+s+'s)';if(s>=120)mr.stop()},500);
+  mr.ondataavailable=ev=>ch.push(ev.data);mr.onstop=()=>{clearInterval(tick);st.getTracks().forEach(t=>t.stop());REC=null;r.classList.remove('rec');r.textContent='🎤 Record voice';
+   const b=new Blob(ch,{type:mr.mimeType||mt||'audio/webm'});if(b.size>1000){MED[k].push({blob:b,type:b.type,label:'Voice '+Math.round((Date.now()-t0)/1000)+'s'});drawMed(k)}};mr.start()}
+ catch(err){alert('Please allow the microphone to record your voice.')}});
+async function upMedia(k,folder,rid){const out=[];if(!MED[k]||!MED[k].length)return{media:out,failed:0};let failed=0;const stor=window.PAPP.storage();
+ for(let i=0;i<MED[k].length;i++){const m=MED[k][i],ext=(m.type.split('/')[1]||'bin').split(';')[0].replace('quicktime','mov').replace('jpeg','jpg'),path=`portal/${folder}/${rid}/${i+1}.${ext}`;
+  try{await stor.ref(path).put(m.blob,{contentType:m.type.split(';')[0]});out.push({p:path,t:m.type.split(';')[0].split('/')[0],s:m.blob.size})}catch(e){console.log('upload',e);failed++}}
+ return{media:out,failed}}
+async function send(d,k){const ref=db.collection('portalReq').doc();let up={media:[],failed:0};if(k)up=await upMedia(k,tok,ref.id);
+ await ref.set({token:tok,createdAt:Date.now(),...d,...(up.media.length?{media:up.media}:{})});return up}
 function draw(){const rate=(location.hash.match(/rate=([\w-]+)/)||[])[1];const job=rate&&D.jobs.find(j=>j.id===rate);
  $('#hi').textContent='Hello '+(D.name||'');
  const wa=`https://wa.me/${esc(D.support)}?text=${encodeURIComponent('Hi Hipzone, I need help with my system ('+(D.name||'')+')')}`;
  $('#m').innerHTML=`${job&&!job.rated&&!sessionStorage.getItem('r'+rate)?`<div class="card" style="border:2px solid var(--gold)"><b>How was the service on ${esc(fd(job.date))}?</b><div class="small mut">${esc(job.title)}</div>
   <div class="stars" id="st">${[1,2,3,4,5].map(n=>`<button data-s="${n}" aria-label="${n} stars">★</button>`).join('')}</div><textarea id="rc" placeholder="Anything we should know? (optional)"></textarea><button id="rs">Send rating</button></div>`:''}
  <div id="thanks"></div>
- <div class="card"><b>Need help?</b><p class="small mut" style="margin:4px 0 8px">Tell us what is wrong. Our support team will call you back.</p>
-  <textarea id="ct" rows="3" placeholder="What is the problem? e.g. Camera 3 not showing at night"></textarea><input id="cp" type="tel" placeholder="Phone number to call back (optional)">
-  <button id="cs">Register complaint</button><a class="btn ghost" style="margin-top:8px" href="${wa}" target="_blank" rel="noopener">WhatsApp support</a></div>
+ <div class="card"><b>Raise a complaint</b><p class="small mut" style="margin:4px 0 8px">Tell us what is wrong. Add a photo or video, or just record your voice. Our team will call you back.</p>
+  <textarea id="ct" rows="3" placeholder="What is the problem? e.g. Camera 3 not showing at night"></textarea>${mediaBox('k')}<input id="cp" type="tel" placeholder="Phone number to call back (optional)">
+  <button id="cs">Register complaint</button>${supLine()}</div>
  ${D.projects.length?`<h2>Your installation</h2>${D.projects.map(p=>{const live=p.warrantyUntil&&p.warrantyUntil>=new Date().toISOString().slice(0,10);return `<div class="card"><div class="row"><b>${esc(p.name)}</b><span class="chip ${p.handover?'ok':'warn'}">${p.handover?'Installed':esc(p.stage)}</span></div>
   <div class="small mut">${p.visits} site visit${p.visits==1?'':'s'} completed${p.handover?' · handed over '+esc(fd(p.handover)):''}</div>${p.warrantyUntil?`<div class="small" style="margin-top:4px">Warranty ${live?'valid until':'ended on'} <b>${esc(fd(p.warrantyUntil))}</b></div>`:''}</div>`}).join('')}`:''}
  ${D.rma.length?`<h2>Items sent for warranty</h2>${D.rma.map(r=>`<div class="card"><div class="row"><b>${esc(r.item)}</b><span class="chip ${cls(r.status)}">${esc(r.status)}</span></div><div class="small mut">${esc(r.no)}${r.sentOn?' · sent '+esc(fd(r.sentOn)):''}${r.expectedOn&&r.status==='Sent to company'?' · expected back '+esc(fd(r.expectedOn)):''}</div></div>`).join('')}`:''}
@@ -51,7 +79,9 @@ function draw(){const rate=(location.hash.match(/rate=([\w-]+)/)||[])[1];const j
  let stars=0;const st=$('#st');if(st)st.onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;stars=+b.dataset.s;st.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.s<=stars))};
  const rs=$('#rs');if(rs)rs.onclick=async()=>{if(!stars){alert('Tap the stars first');return}rs.disabled=true;try{await send({kind:'rating',job:rate,stars,comment:$('#rc').value.trim().slice(0,1000)});sessionStorage.setItem('r'+rate,1);history.replaceState(null,'',location.pathname+location.search);draw();
   $('#thanks').innerHTML=`<div class="card" style="text-align:center"><b>Thank you!</b>${D.review?`<p class="small mut">Would you share it on Google too? It takes a minute.</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">Write a Google review</a>`:''}</div>`}catch(e){alert('Could not send. Please try again.');rs.disabled=false}};
- $('#cs').onclick=async()=>{const t=$('#ct').value.trim();if(t.length<5){alert('Please describe the problem');return}$('#cs').disabled=true;try{await send({kind:'complaint',text:t.slice(0,1500),phone:$('#cp').value.replace(/\D/g,'').slice(0,13)});$('#ct').value='';$('#cs').textContent='Registered. We will call you soon.'}catch(e){alert('Could not send. Please WhatsApp us.');$('#cs').disabled=false}}}
+ $('#cs').onclick=async()=>{const t=$('#ct').value.trim();if(t.length<5&&!MED.k.length){alert('Please describe the problem, or add a photo, video or voice note');return}$('#cs').disabled=true;$('#cs').textContent=MED.k.length?'Sending files…':'Sending…';
+  try{const r=await send({kind:'complaint',text:(t||'(see attached)').slice(0,1500),phone:$('#cp').value.replace(/\D/g,'').slice(0,13)},'k');$('#ct').value='';MED.k=[];drawMed('k');$('#cs').textContent='Registered. We will call you soon.';if(r.failed)alert(r.failed+' file(s) could not be attached. Your complaint is registered; please WhatsApp the photo to '+SUPT+'.')}
+  catch(e){console.log(e);alert('Could not send. Please WhatsApp us on '+SUPT+'.');$('#cs').disabled=false;$('#cs').textContent='Register complaint'}}}
 const CC=[['91','India +91'],['971','UAE +971'],['974','Qatar +974'],['966','Saudi +966'],['968','Oman +968'],['965','Kuwait +965'],['973','Bahrain +973']];
 const msg=h=>{$('#m').innerHTML=`<div class="card">${h}</div>`};
 async function openPage(t){tok=t;const s=await db.collection('portal').doc(t).get();if(!s.exists){msg('Your page is being prepared. Please try again in a little while, or WhatsApp us.');return false}
@@ -81,13 +111,15 @@ async function afterLogin(u){const ph=u.phoneNumber;$('#m').innerHTML='<p class=
  unknown(ph)}
 function unknown(ph){$('#hi').textContent='Welcome';
  $('#m').innerHTML=`<div class="card"><b>We could not find ${esc(ph)}</b><p class="small mut" style="margin:4px 0 8px">Maybe the system was registered in another family member's number. Tell us what is wrong and our team will call you on this number.</p>
- <input id="un" placeholder="Your name"><input id="up" placeholder="Place / site"><textarea id="ut" rows="3" placeholder="What is the problem? e.g. Gate not opening"></textarea><button id="us">Register complaint</button>
- <a class="btn ghost" style="margin-top:8px" href="https://wa.me/919496668458" target="_blank" rel="noopener">WhatsApp support</a></div>
+ <input id="un" placeholder="Your name"><input id="up" placeholder="Place / site"><textarea id="ut" rows="3" placeholder="What is the problem? e.g. Gate not opening"></textarea>${mediaBox('u')}<button id="us">Register complaint</button>
+ ${supLine()}</div>
  <p class="small mut" style="text-align:center"><a href="#" id="so">Log out / try another number</a></p>`;
  $('#so').onclick=async e=>{e.preventDefault();await au.signOut()};
- $('#us').onclick=async()=>{const n=$('#un').value.trim(),t=$('#ut').value.trim();if(!n){alert('Please enter your name');return}if(t.length<5){alert('Please describe the problem');return}
-  $('#us').disabled=true;try{await db.collection('portalReq').add({kind:'complaint',authPhone:ph,name:n.slice(0,80),place:$('#up').value.trim().slice(0,120),text:t.slice(0,1500),createdAt:Date.now()});$('#us').textContent='Registered. We will call you soon.'}
-  catch(e){console.log(e);alert('Could not send. Please WhatsApp us.');$('#us').disabled=false}}}
+ $('#us').onclick=async()=>{const n=$('#un').value.trim(),t=$('#ut').value.trim();if(!n){alert('Please enter your name');return}if(t.length<5&&!MED.u.length){alert('Please describe the problem, or add a photo, video or voice note');return}
+  $('#us').disabled=true;$('#us').textContent='Sending…';try{const ref=db.collection('portalReq').doc(),up=await upMedia('u',ph,ref.id);
+   await ref.set({kind:'complaint',authPhone:ph,name:n.slice(0,80),place:$('#up').value.trim().slice(0,120),text:(t||'(see attached)').slice(0,1500),createdAt:Date.now(),...(up.media.length?{media:up.media}:{})});$('#us').textContent='Registered. We will call you soon.';
+   if(up.failed)alert(up.failed+' file(s) could not be attached. Your complaint is registered; please WhatsApp the photo to '+SUPT+'.')}
+  catch(e){console.log(e);alert('Could not send. Please WhatsApp us on '+SUPT+'.');$('#us').disabled=false;$('#us').textContent='Register complaint'}}}
 (async()=>{if(!window.firebase||!window.FIREBASE_CONFIG){msg('Could not load. Check your internet and try again.');return}
  // own app instance so this login never touches a staff login on the same phone
  const app=firebase.initializeApp(window.FIREBASE_CONFIG,'portal');window.PAPP=app;db=app.firestore();
