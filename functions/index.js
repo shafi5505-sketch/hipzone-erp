@@ -7,7 +7,7 @@ const admin = require('firebase-admin');
 admin.initializeApp();
 setGlobalOptions({ region: 'asia-south1', maxInstances: 3 });
 const db = admin.firestore();
-const APP = 'https://shafi5505-sketch.github.io/hipzone-erp/';
+const APP = 'https://erp.hipzoneautomation.com/';
 
 async function staff() {
   const sn = await db.collection('users').get();

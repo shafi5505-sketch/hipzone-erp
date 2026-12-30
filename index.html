@@ -1605,7 +1605,7 @@ function rmaSheet(r=null,pre={}){const d=r||pre;openSheet(`<h3>${r?esc(r.no):'It
   if(LOCAL&&!r)W.rma.set(id,{...d2,log,id,no:'WR-0001'});closeSheet();toast('Saved');syncPortal(r?.party||base.party);render(true)}}
 
 /* ---------- customer portal ---------- */
-const PORTAL_URL=()=>location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/')+'portal.html';
+const PORTAL_URL=()=>location.hostname==='erp.hipzoneautomation.com'?'https://erp.hipzoneautomation.com/care':location.origin+location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/')+'portal.html';
 function rndTok(){const a=new Uint8Array(18);crypto.getRandomValues(a);return [...a].map(x=>x.toString(36).padStart(2,'0')).join('').slice(0,24)}
 async function portalToken(pid){const p=A.parties.get(pid);if(!p)return'';return p.portal||pid}
 const ptok=p=>p.portal||p.id;

@@ -1,5 +1,5 @@
-:HL["/hipzone-erp/quote/_next/static/chunks/37d6-_w56tvv-.css","style"]
+:HL["/quote/_next/static/chunks/37d6-_w56tvv-.css","style"]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":"products","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(dashboard)","h":96,"c":"$Q2"}]]
-0:{"b":"dt-JfFoTD43q8ga7uBitX","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"x6PZk8_gfCsb2dWJsxsbD","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
