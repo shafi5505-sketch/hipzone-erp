@@ -805,7 +805,7 @@ V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){$('#view').innerHTM
    $('#ob_go').onclick=()=>loadOpening()}catch(err){toast('Could not read the file: '+err.message)}}};
 const OBSEC=[
  {k:'acc',sh:'Bank & Cash',t:'Bank & cash balances',h:['Account','Balance (₹)','Notes']},
- {k:'cust',sh:'Customers',t:'Customers with money due (projects)',h:['Customer name','Phone','Project name','Order value (₹)','Received so far (₹)','Status (Ongoing / Completed)','Installed on','Warranty years']},
+ {k:'cust',sh:'Customers',t:'Customers with money due (projects)',h:['Customer name','Phone','Place','Project name','Order value (₹)','Received so far (₹)','Status (Ongoing / Completed)','Installed on','Warranty years','C/o','Site type']},
  {k:'ex',sh:'Existing customers',t:'Existing customers (customer database)',h:['Customer name','Phone','Place','Systems installed','Installed on','Warranty years','C/o','Site type','Status','Warranty status','Check number','Notes']},
  {k:'lead',sh:'Leads',t:'Leads / enquiries',h:['Name','Phone','Place','Services','Source','Owner','Notes']},
  {k:'vend',sh:'Vendors',t:'Vendors (what we owe)',h:['Vendor name','Phone','GSTIN','Credit days','Amount we owe (₹)','Oldest bill due date']},
@@ -823,8 +823,11 @@ function obTemplate(k){const x=OBSEC.find(y=>y.k===k);if(!x||!window.XLSX)return
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,x.sh);XLSX.writeFile(wb,'Hipzone '+x.sh.replace(/[^A-Za-z ]/g,'')+'.xlsx')}
 const xlDate=v=>{if(v===''||v==null)return'';if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+v*864e5);return d.toISOString().slice(0,10)}
  const t=String(v).trim(),m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return/^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,10):''};
+const careBy=v=>{const t=String(v||'').trim().toLowerCase();if(!t)return S.email;const u=[...S.users.entries()].find(([e,u])=>e===t||(u.name||'').toLowerCase()===t||(u.name||'').toLowerCase().split(' ')[0]===t);return u?u[0]:String(v).trim()};
+const siteT=v=>{const t=String(v||'').trim().toLowerCase();return SITETYPES.find(x=>x.toLowerCase()===t)||(t?'Other':'')};
 async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg=$('#ob_msg');$('#ob_go').disabled=true;let n=0;const num=v=>+String(v).replace(/[^0-9.\-]/g,'')||0;
- const userBy=name=>[...S.users.entries()].find(([e,u])=>(u.name||'').toLowerCase()===String(name).trim().toLowerCase()||e===String(name).trim().toLowerCase());
+ const userBy=name=>{const t=String(name).trim().toLowerCase();if(!t)return;const all=[...S.users.entries()];
+ return all.find(([e,u])=>(u.name||'').toLowerCase()===t||e===t)||(()=>{const m=all.filter(([e,u])=>(u.name||'').toLowerCase().split(/\s+/)[0]===t.split(/\s+/)[0]);return m.length===1?m[0]:undefined})()};
  const P=(l)=>post({type:'opening',date,note:'Opening balance',...l},1).then(x=>{if(x)n++;msg.textContent='Saving… '+n});
  const OP=pAll('txns').filter(t=>t.type==='opening'),has=fn=>OP.some(t=>(t.lines||[]).some(l=>fn(l.a)));let skip=0;
  for(const r of d.acc){const nm=String(r['Account']).trim().toLowerCase(),v=num(r['Balance (₹)']);if(!v)continue;let a='';
@@ -837,12 +840,10 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
   if(!c){c=fs.collection('parties').doc().id;await saveDoc('parties',c,{name:nm,phone:ph,kind:'customer',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(c,{id:c,name:nm,kind:'customer'})}
   const val=num(r['Order value (₹)']),rec=num(r['Received so far (₹)']),st=String(r['Status (Ongoing / Completed)']).toLowerCase().startsWith('c')?'Completed':'Ongoing';
   const inst=xlDate(r['Installed on']),wy=num(r['Warranty years'])||1;if(pAll('projects').some(x=>x.opening&&x.cust===c&&x.name===String(r['Project name']||nm))){skip++;continue}
-  const pdoc={code:nextProj(),name:String(r['Project name']||nm),type:'quick',cust:c,custName:nm,custPhone:ph,value:val,status:st,start:inst||date,warrantyYears:wy,team:[],by:S.email,createdAt:Date.now(),opening:true,
+  const pdoc={code:nextProj(),name:String(r['Project name']||nm),type:'quick',cust:c,custName:nm,custPhone:ph,site:String(r['Place']||'').trim(),careOf:careBy(r['C/o']),siteType:siteT(r['Site type']),value:val,status:st,start:inst||date,warrantyYears:wy,team:[],by:S.email,createdAt:Date.now(),opening:true,
    ...(st==='Completed'?{existing:true,handover:inst,stage:warrantyStage(inst,wy),stageAt:today()}:{stage:'Installation',stageAt:today()})};
   const pid=fs.collection('projects').doc().id;await saveDoc('projects',pid,pdoc);if(LOCAL)A.projects.set(pid,{...pdoc,id:pid});
   const bal=st==='Completed'?val-rec:-rec;if(bal)await P({party:c,project:pid,recv:rec,lines:[{a:'cust:'+c,dr:bal>0?bal:0,cr:bal<0?-bal:0},{a:'open',dr:bal<0?-bal:0,cr:bal>0?bal:0}]})}
- const careBy=v=>{const t=String(v||'').trim().toLowerCase();if(!t)return S.email;const u=[...S.users.entries()].find(([e,u])=>e===t||(u.name||'').toLowerCase()===t||(u.name||'').toLowerCase().split(' ')[0]===t);return u?u[0]:String(v).trim()};
- const siteT=v=>{const t=String(v||'').trim().toLowerCase();return SITETYPES.find(x=>x.toLowerCase()===t)||(t?'Other':'')};
  let exN=0;for(const r of (d.ex||[])){const nm=String(r['Customer name']).trim();if(!nm||/^example/i.test(nm))continue;const ph=digits(r['Phone']),place=String(r['Place']||'').trim(),sys=String(r['Systems installed']||'').trim()||'Existing installation';
   const chk=/^y/i.test(String(r['Check number']||'')),ongo=/^o|progress/i.test(String(r['Status']||'')),wst=String(r['Warranty status']||'').trim();
   let c=pAll('parties').find(x=>x.kind==='customer'&&(ph?x.phone===ph:x.name.toLowerCase()===nm.toLowerCase()))?.id;
