@@ -1088,29 +1088,75 @@ V.project=id=>{const p=A.projects.get(id);$('#title').textContent='Project';if(!
   await saveDoc('projects',id,{mats:[...(p.mats||[]),{name:nm,itemId:it?.id||'',unit:it?.unit||'Nos',qty:q,status:'Needed'}]});if(LOCAL)p.mats=[...(p.mats||[]),{name:nm,itemId:it?.id||'',unit:it?.unit||'Nos',qty:q,status:'Needed'}];V.project(id)};
  const mp=$('#mk_po');if(mp)mp.onclick=()=>poSheet(id);
  const dg=$('#dc_go');if(dg)dg.onclick=()=>saveDocFile(p)};
-V.assign=()=>{$('#title').textContent='Assign by technician';if(!(isMgr()||fin())){location.hash='jobs';return}
- const t=today(),tech=S.asT||'',day=S.asD||t,sel=S.asSel||(S.asSel=new Set());
+/* Schedule by technician: pick one person, add all their sites for the day in one go, save, then the next person. */
+const asNext=t=>{const [h,m]=(t||'10:00').split(':').map(Number);const mm=Math.min(20*60,h*60+m+120);return String(Math.floor(mm/60)).padStart(2,'0')+':'+String(mm%60).padStart(2,'0')};
+const asRow=time=>({party:'',name:'',phone:'',lead:'',newc:false,project:'',cat:'Installation',det:'',time:time||'10:00',helper:'',site:'',map:''});
+V.assign=()=>{$('#title').textContent='Schedule by technician';if(!(isMgr()||fin())){location.hash='jobs';return}
+ const t=today(),tech=S.asT||'',day=S.asD||(S.asD=addDays(t,1));if(!S.asRows)S.asRows=[];const rows=S.asRows;
  const people=fieldUsers().filter(([e,u])=>u.role!=='external');
  const load=e=>[...W.visits.values()].filter(v=>isOpenJob(v)&&(v.who||[]).includes(e)&&v.date===day).length;
+ const mine=tech?[...W.visits.values()].filter(v=>isOpenJob(v)&&(v.who||[]).includes(tech)&&v.date===day).sort((a,b)=>(a.time||'').localeCompare(b.time||'')):[];
+ if(tech&&!rows.length)rows.push(asRow(mine.length?asNext(mine[mine.length-1].time):'10:00'));
  const pool=[...W.visits.values()].filter(v=>v.status==='request'||(isOpenJob(v)&&!(v.who||[]).length)||(isOpenJob(v)&&v.date<t&&v.status==='planned'))
   .sort((a,b)=>((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
- const mine=tech?[...W.visits.values()].filter(v=>isOpenJob(v)&&(v.who||[]).includes(tech)&&v.date===day).sort((a,b)=>(a.time||'').localeCompare(b.time||'')):[];
+ const projOpts=r=>{const ps=pAll('projects').filter(x=>x.status!=='Cancelled'&&r.party&&x.cust===r.party).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  return '<option value="">No project (service / one-off)</option>'+ps.map(x=>`<option value="${esc(x.id)}"${x.id===r.project?' selected':''}>${esc(projName(x.id))}</option>`).join('')};
+ const rowHtml=(r,i)=>`<div class="card" data-row="${i}" style="padding:10px 12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b class="small">Site ${i+1}</b>${rows.length>1?`<button type="button" class="ghost" data-rm="${i}" style="padding:4px 10px;min-height:0">✕</button>`:''}</div>
+  ${r.name?`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:8px 10px;margin-bottom:8px"><span><b>${esc(r.name)}</b> <span class="small mut">${esc(r.phone||'')}${r.newc?' · new customer':r.lead?' · lead':''}</span></span><button type="button" class="ghost" data-chg="${i}" style="padding:4px 10px;min-height:0">Change</button></div>
+   ${r.newc&&!r.phone?`<input data-af="phone" data-i="${i}" type="tel" placeholder="Phone (optional)" style="margin-bottom:8px">`:''}
+   ${r.party?`<label class="f">Project<select data-af="project" data-i="${i}">${projOpts(r)}</select></label>`:''}`
+  :`<input data-q="${i}" placeholder="Customer name or phone" autocomplete="off"><div data-res="${i}"></div>`}
+  <div class="row2"><label class="f">Time<input type="time" data-af="time" data-i="${i}" value="${esc(r.time)}"></label><label class="f">Job type<select data-af="cat" data-i="${i}">${JCATS.map(c=>`<option${c===r.cat?' selected':''}>${c}</option>`).join('')}</select></label></div>
+  <label class="f">Work to do<input data-af="det" data-i="${i}" value="${esc(r.det)}" placeholder="e.g. CCTV camera fixing, 4 nos"></label>
+  <label class="f" style="margin-bottom:0">Helper (optional)<select data-af="helper" data-i="${i}"><option value="">No helper</option>${people.filter(([e])=>e!==tech).map(([e,u])=>`<option value="${esc(e)}"${e===r.helper?' selected':''}>${esc(u.name||e)}</option>`).join('')}</select></label></div>`;
+ const ready=rows.filter(r=>r.name).length;
  $('#view').innerHTML=`<a href="#jobs" class="small">‹ Jobs</a>
  <div class="card"><div class="f">1. Technician</div><div class="pick" id="as_t" style="flex-wrap:wrap">${people.map(([e,u])=>`<button type="button" data-v="${esc(e)}" class="${e===tech?'on':''}">${esc((u.name||e).split(' ')[0])} <span class="mut small">${load(e)}</span></button>`).join('')}</div>
- <div class="row2" style="margin-top:8px"><label class="f">2. Date<input type="date" id="as_d" value="${esc(day)}"></label><label class="f">Start time (first job)<input type="time" id="as_tm" value="${esc(S.asTm||'10:00')}"></label></div>
- <p class="small mut" style="margin:0">Numbers next to names = jobs already on that date.</p></div>
- ${tech?`<h3>${esc(uname(tech))} on ${esc(fdate(day))} · ${mine.length} job${mine.length===1?'':'s'}</h3>${mine.map(vRow).join('')||'<div class="card empty small">Nothing yet on this date.</div>'}`:''}
- <h3>3. Pick jobs to give${pool.length?` (${pool.length} waiting)`:''}</h3>
- ${pool.map(v=>`<label class="card" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;${v.date<t?'border-left:4px solid var(--red)':''}"><input type="checkbox" data-as="${esc(v.id)}" ${sel.has(v.id)?'checked':''} style="width:22px;min-height:22px;margin-top:2px">
-  <div style="flex:1"><b>${esc(v.custName||'')}</b> <span class="small mut">${esc(v.no||'')}</span><div class="small">${esc(v.title||v.purpose||'')}</div><div class="small mut">${esc(v.site||'')} · ${v.status==='request'?'Site visit request':v.date<t?'Missed '+fdate(v.date):'Not assigned'}${(v.who||[]).length?' · now '+esc(v.who.map(uname).join(', ')):''}</div></div></label>`).join('')||'<div class="card empty small">No jobs waiting. New jobs and site visit requests show here.</div>'}
- <div style="position:sticky;bottom:72px;margin-top:10px"><button class="pri" id="as_go" style="width:100%;box-shadow:0 6px 18px rgba(0,0,0,.18)" ${!tech||!sel.size?'disabled':''}>${tech?`Assign ${sel.size} job${sel.size===1?'':'s'} to ${esc(uname(tech).split(' ')[0])}`:'Choose a technician first'}</button></div>`;
- $('#as_t').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;S.asT=b.dataset.v;V.assign()};
- $('#as_d').onchange=e=>{S.asD=e.target.value;V.assign()};$('#as_tm').onchange=e=>{S.asTm=e.target.value};
- document.querySelectorAll('[data-as]').forEach(c=>c.onchange=()=>{c.checked?sel.add(c.dataset.as):sel.delete(c.dataset.as);const g=$('#as_go');g.disabled=!tech||!sel.size;g.textContent=tech?`Assign ${sel.size} job${sel.size===1?'':'s'} to ${uname(tech).split(' ')[0]}`:'Choose a technician first'});
- $('#as_go').onclick=async()=>{const g=$('#as_go');g.disabled=true;const d=$('#as_d').value||t;let tm=$('#as_tm').value||'10:00',n=0,jn=parseInt(nextJobNo().replace(/\D/g,''));
-  for(const id of sel){const v=W.visits.get(id);if(!v)continue;const up={who:[tech],date:d,time:tm,assignedBy:S.email,assignedAt:Date.now(),...(v.status==='request'||v.status==='declined'?{status:'planned'}:{}),...(v.no?{}:{no:'JOB-'+String(jn++).padStart(4,'0')})};
-   if(await saveDoc('visits',id,up)){n++;if(LOCAL)W.visits.set(id,{...v,...up})}const [h,m]=tm.split(':').map(Number);const mm=h*60+m+120;tm=String(Math.min(20,Math.floor(mm/60))).padStart(2,'0')+':'+String(mm%60).padStart(2,'0')}
-  sel.clear();toast(`${n} job${n===1?'':'s'} given to ${uname(tech)}`);V.assign()}}
+ <label class="f" style="margin:8px 0 0">2. Date<input type="date" id="as_d" value="${esc(day)}"></label>
+ <p class="small mut" style="margin:4px 0 0">Numbers next to names = jobs already on this date.</p></div>
+ ${tech?`${mine.length?`<h3>Already on ${esc(fdate(day))} · ${mine.length}</h3>${mine.map(vRow).join('')}`:''}
+  <h3>3. Sites for ${esc(uname(tech).split(' ')[0])} on ${esc(fdate(day))}</h3>
+  ${rows.map(rowHtml).join('')}
+  <button type="button" class="ghost" id="as_add" style="width:100%;margin-bottom:10px">+ Add site</button>
+  <div style="position:sticky;bottom:72px"><button class="pri" id="as_go" style="width:100%;box-shadow:0 6px 18px rgba(0,0,0,.18)" ${ready?'':'disabled'}>Save ${ready} job${ready===1?'':'s'} for ${esc(uname(tech).split(' ')[0])}</button></div>
+  ${pool.length?`<details style="margin-top:14px"><summary class="small" style="cursor:pointer;padding:8px 0"><b>Waiting to assign (${pool.length})</b> · customer requests and jobs with no one</summary>
+   ${pool.map(v=>`<div class="card" style="display:flex;gap:10px;align-items:center;${v.date<t?'border-left:4px solid var(--red)':''}"><div style="flex:1"><b>${esc(v.custName||'')}</b> <span class="small mut">${esc(v.no||'')}</span><div class="small">${esc(v.title||v.purpose||'')}</div><div class="small mut">${esc(v.site||'')} · ${v.status==='request'?'Site visit request':v.date<t?'Missed '+fdate(v.date):'Not assigned'}</div></div><button type="button" class="ghost" data-give="${esc(v.id)}">Give to ${esc(uname(tech).split(' ')[0])}</button></div>`).join('')}</details>`:''}`
+ :'<div class="card empty small">Choose a technician to start.</div>'}`;
+ $('#as_t').onclick=e=>{const b=e.target.closest('[data-v]');if(!b||b.dataset.v===tech)return;if(rows.some(r=>r.name)&&!confirm('Sites you added for '+uname(tech)+' are not saved yet. Switch anyway?'))return;S.asT=b.dataset.v;S.asRows=[];V.assign()};
+ $('#as_d').onchange=e=>{S.asD=e.target.value||addDays(t,1);V.assign()};
+ if(!tech)return;
+ const v$=$('#view');
+ v$.oninput=e=>{if(route()!=='assign')return;const el=e.target;
+  if(el.dataset.af){const r=rows[+el.dataset.i];r[el.dataset.af]=el.value;if(el.dataset.af==='project'){const x=A.projects.get(el.value);r.site=x?.site||'';r.map=x?.map||''}return}
+  if(el.dataset.q!==undefined){const i=+el.dataset.q,q=el.value.trim().toLowerCase(),qd=digits(q),box=v$.querySelector(`[data-res="${i}"]`);if(q.length<2){box.innerHTML='';return}
+   const parties=pAll('parties').filter(x=>x.kind==='customer'&&(x.name.toLowerCase().includes(q)||(qd.length>3&&(x.phone||'').includes(qd)))).slice(0,6).map(x=>({party:x.id,name:x.name,phone:x.phone||'',tag:'Customer'}));
+   const leads=all().filter(l=>!parties.some(x=>x.phone&&x.phone===digits(l.phone))&&((l.name||'').toLowerCase().includes(q)||(qd.length>3&&digits(l.phone).includes(qd)))).slice(0,4).map(l=>({lead:l.id,name:l.name,phone:digits(l.phone),site:[l.place,l.district].filter(Boolean).join(', '),tag:'Lead · '+l.stage}));
+   W._asRes=[...parties,...leads];
+   box.innerHTML=W._asRes.map((r,k)=>`<div class="card" data-pk="${i}:${k}" style="padding:8px 12px;margin:6px 0 0;cursor:pointer"><b>${esc(r.name)}</b> <span class="small mut">${esc(r.phone)} · ${esc(r.tag)}</span></div>`).join('')+`<div class="card" data-newc="${i}" style="padding:8px 12px;margin:6px 0 8px;cursor:pointer">+ New customer “${esc(el.value.trim())}”</div>`}};
+ v$.onclick=e=>{if(route()!=='assign')return;const pk=e.target.closest('[data-pk]'),nc=e.target.closest('[data-newc]'),ch=e.target.closest('[data-chg]'),rm=e.target.closest('[data-rm]'),gv=e.target.closest('[data-give]');
+  if(pk){const [i,k]=pk.dataset.pk.split(':').map(Number),x=W._asRes[k],r=rows[i];Object.assign(r,{party:x.party||'',name:x.name,phone:x.phone||'',lead:x.lead||'',newc:false,site:x.site||''});
+   if(r.party){const ps=pAll('projects').filter(p=>p.status!=='Cancelled'&&p.cust===r.party).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));if(ps[0]){r.project=ps[0].id;r.site=ps[0].site||r.site;r.map=ps[0].map||''}}V.assign();return}
+  if(nc){const i=+nc.dataset.newc,q=v$.querySelector(`[data-q="${i}"]`).value.trim();if(!q)return;Object.assign(rows[i],{party:'',lead:'',name:q,phone:/^\d{6,}$/.test(digits(q))&&digits(q)===q.replace(/\D/g,'')?digits(q):'',newc:true});V.assign();return}
+  if(ch){Object.assign(rows[+ch.dataset.chg],{party:'',name:'',phone:'',lead:'',newc:false,project:'',site:'',map:''});V.assign();return}
+  if(rm){rows.splice(+rm.dataset.rm,1);V.assign();return}
+  if(gv){const v=W.visits.get(gv.dataset.give);if(!v)return;const last=[...mine.map(x=>x.time),...rows.map(r=>r.time)].filter(Boolean).sort().pop();const tm=last?asNext(last):'10:00';
+   const up={who:[tech],date:day,time:tm,assignedBy:S.email,assignedAt:Date.now(),...(v.status==='request'||v.status==='declined'?{status:'planned'}:{}),...(v.no?{}:{no:nextJobNo()})};
+   saveDoc('visits',v.id,up).then(()=>{if(LOCAL)W.visits.set(v.id,{...v,...up});toast(`${v.custName||'Job'} given to ${uname(tech)} at ${tm}`);V.assign()});return}};
+ $('#as_add').onclick=()=>{const last=rows.length?rows[rows.length-1].time:(mine.length?mine[mine.length-1].time:'08:00');rows.push(asRow(asNext(last)));V.assign();setTimeout(()=>{const q=v$.querySelectorAll('[data-q]');q[q.length-1]?.focus()},50)};
+ $('#as_go').onclick=async()=>{const todo=rows.filter(r=>r.name);if(!todo.length){toast('Add at least one site');return}
+  const g=$('#as_go');g.disabled=true;let jn=parseInt(nextJobNo().replace(/\D/g,'')),made=[];
+  for(const r of todo){let party=r.party;
+   if(!party){const ex=pAll('parties').find(x=>x.kind==='customer'&&((r.phone&&x.phone===r.phone)||x.name.toLowerCase()===r.name.toLowerCase()));
+    if(ex)party=ex.id;else{party=fs.collection('parties').doc().id;const pd={name:r.name,phone:r.phone||'',kind:'customer',state:'Kerala',leadId:r.lead||'',...leadContacts(r.lead),createdAt:Date.now()};await saveDoc('parties',party,pd);if(LOCAL)A.parties.set(party,{id:party,...pd})}}
+   const px=A.projects.get(r.project),title=r.cat+(r.det.trim()?': '+r.det.trim():''),id=fs.collection('visits').doc().id,no='JOB-'+String(jn++).padStart(4,'0');
+   const doc={party,custName:r.name,phone:r.phone||'',project:r.project||'',pcode:px?.code||'',pname:px?.name||'',title,purpose:title,cat:r.cat,kind:r.cat==='Inspection'?'inspection':r.cat==='Meeting'?'meeting':'visit',priority:'Medium',est:0,
+    date:day,time:r.time,site:r.site||px?.site||'',map:normMap(r.map||px?.map||A.parties.get(party)?.map||''),who:[tech,...(r.helper?[r.helper]:[])],notes:'',no,status:'planned',by:S.email,createdAt:Date.now(),assignedBy:S.email,assignedAt:Date.now()};
+   await saveDoc('visits',id,doc);if(LOCAL)W.visits.set(id,{...doc,id});made.push(doc)}
+  S.asRows=[];const nm=uname(tech);
+  const msg=`*Jobs for ${nm} · ${fdate(day)}*\n`+made.map((d,k)=>`\n${k+1}. ${d.time} · ${d.custName}${d.phone?' · '+d.phone:''}\n${d.title}${d.who.length>1?'\nWith: '+uname(d.who[1]):''}${d.site?'\n'+d.site:''}${d.map?'\n'+d.map:''}`).join('\n')+`\n\nOpen the app: ${location.origin+location.pathname}#jobs`;
+  openSheet(`<h3>${made.length} job${made.length===1?'':'s'} saved for ${esc(nm)}</h3><p class="mut">They get an alert for each job. Send the day's plan on WhatsApp too.</p><a class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;text-decoration:none;font-weight:700" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Send plan on WhatsApp</a><button class="ghost" style="width:100%;margin-top:8px" onclick="closeSheet()">Next technician</button>`);
+  V.assign()}}
 function vRow(v){if(v.status==='request')return `<div class="card" data-visit="${esc(v.id)}" style="cursor:pointer;border-left:4px solid var(--red)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(fdate(v.date))}${v.time?' · '+esc(v.time):''}</b>${chip('To assign','s-Lost')}</div>
  <div class="small">${esc(v.purpose||'Site visit')} · ${esc(v.custName||'')}${v.phone?' · '+esc(v.phone):''}</div><div class="small mut">${esc(v.site||'')} · asked by ${esc(uname(v.by))}</div>${v.notes?`<div class="small" style="margin-top:4px">${esc(v.notes)}</div>`:''}</div>`;
  const late=v.status==='planned'&&v.date<today();
@@ -1265,7 +1311,7 @@ V.jobs=()=>{$('#title').textContent='Jobs';const f=S.jf||'Open',q=(S.jq||'').toL
  arr=arr.filter(F[f]).filter(v=>!q||[v.no,v.custName,v.title,v.purpose,v.pname,v.site,v.phone].join(' ').toLowerCase().includes(q));
  arr.sort((a,b)=>f==='Completed'||f==='All'?((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||'')):((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
  $('#view').innerHTML=`${isExt()?'':workHdr('jobs')}
- ${canPM()?`<div style="display:grid;grid-template-columns:${isMgr()||fin()?'1fr 1fr':'1fr'};gap:8px;margin-bottom:10px"><button class="pri" id="newjob">+ New job</button>${isMgr()||fin()?'<a class="ghost" href="#assign" style="display:flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--line);text-decoration:none;font-weight:700">Assign by technician</a>':''}</div>`:''}
+ ${canPM()?`<div style="display:grid;grid-template-columns:${isMgr()||fin()?'1fr 1fr':'1fr'};gap:8px;margin-bottom:10px"><button class="pri" id="newjob">+ New job</button>${isMgr()||fin()?'<a class="ghost" href="#assign" style="display:flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--line);text-decoration:none;font-weight:700">Schedule by technician</a>':''}</div>`:''}
  <div class="chips" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${Object.keys(F).map(k=>`<button data-jf="${k}" class="${k===f?'on':''}">${k} ${cnt[k]}</button>`).join('')}</div>
  <input id="jq" type="search" placeholder="Search job no, customer, place" value="${esc(S.jq||'')}" style="margin-bottom:8px">
  ${arr.slice(0,150).map(vRow).join('')||'<div class="card empty">No jobs here.</div>'}`;
