@@ -23,5 +23,5 @@ jobs:
         with: { node-version: 22 }
       - name: Backup, then wipe
         run: |
-          cd ops && npm init -y >/dev/null && npm install firebase-admin@12 --no-audit --no-fund >/dev/null
+          cd ops && npm init -y >/dev/null && npm install @google-cloud/firestore@7 @google-cloud/storage@7 --no-audit --no-fund >/dev/null
           node wipe.js

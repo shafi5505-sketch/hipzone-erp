@@ -3,9 +3,11 @@
 // 2) Deletes only the collections listed in WIPE. Stops if the backup fails.
 // Kept: leads, users, pushTokens, products, quotations, meta (settings, lock date), and every
 // collection not listed below (the quotation tool's data included).
-const admin = require('firebase-admin');
-admin.initializeApp({ projectId: 'hipzone-erp', storageBucket: 'hipzone-erp.firebasestorage.app' });
-const db = admin.firestore();
+// Google Cloud clients read GitHub's keyless (workload identity) login directly.
+const { Firestore } = require('@google-cloud/firestore');
+const { Storage } = require('@google-cloud/storage');
+const db = new Firestore({ projectId: 'hipzone-erp' });
+const bucket = new Storage({ projectId: 'hipzone-erp' }).bucket('hipzone-erp.firebasestorage.app');
 
 const WIPE = ['parties', 'projects', 'visits', 'txns', 'tickets', 'portalReq', 'portal', 'portalPhone',
   'docs', 'pos', 'rma', 'punches', 'leaves'];
@@ -29,7 +31,7 @@ async function dump(col) {
   console.log('Before:', JSON.stringify(counts));
 
   const name = `backups/firestore-before-wipe-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
-  const file = admin.storage().bucket().file(name);
+  const file = bucket.file(name);
   await file.save(JSON.stringify(all), { contentType: 'application/json', resumable: false });
   const [meta] = await file.getMetadata();
   if (!(+meta.size > 0)) throw new Error('Backup is empty, nothing deleted');
@@ -41,7 +43,6 @@ async function dump(col) {
     console.log('wiped', c, counts[c]);
   }
   // Customer-page uploads only (portal/...). Quotation, product and stock photos are kept.
-  const bucket = admin.storage().bucket();
   const [pf] = await bucket.getFiles({ prefix: 'portal/' });
   await bucket.deleteFiles({ prefix: 'portal/', force: true });
   console.log('deleted customer-page files:', pf.length);
