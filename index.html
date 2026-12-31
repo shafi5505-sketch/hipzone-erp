@@ -574,6 +574,12 @@ function custEdit(pid){const c=A.parties.get(pid);if(!c)return;const L=[...(c.co
   const old=[c.phone,...(c.contacts||[]).map(x=>x.phone)];
   if(await saveDoc('parties',pid,{name:n,phone:ph,address:$('#ce_a').value.trim(),contacts:cs,editedBy:S.email,editedAt:Date.now()})){if(LOCAL)Object.assign(c,{name:n,phone:ph,address:$('#ce_a').value.trim(),contacts:cs});
    for(const o of old)if(o)setTimeout(()=>syncPhone(o),3000);closeSheet();toast('Saved');render(true)}}}
+function saveSiteLoc(v,btn){hereLoc(async u=>{btn.disabled=true;await saveDoc('visits',v.id,{map:u});
+  if(v.project)await saveDoc('projects',v.project,{map:u,mapBy:S.email});if(v.party)await saveDoc('parties',v.party,{map:u,mapBy:S.email});
+  if(v.ticket&&W.tickets.get(v.ticket))await saveDoc('tickets',v.ticket,{siteMap:u});
+  for(const x of W.visits.values())if(x.id!==v.id&&isOpenJob(x)&&((v.project&&x.project===v.project)||(!v.project&&v.party&&x.party===v.party))&&(canPM()||(x.who||[]).includes(S.email)))await saveDoc('visits',x.id,{map:u});
+  btn.textContent='✅ Site location saved for this customer'})}
+function complaintCard(v){const T=v.ticket&&W.tickets.get(v.ticket);return T&&!isExt()?`<div class="card"><b>Customer complaint ${esc(T.no||'')}</b><div class="small" style="margin-top:4px">${esc(T.issue||'')}</div>${mediaHtml(T.media)}${T.map?`<a class="small" href="${esc(T.map)}" target="_blank" rel="noopener" style="display:block;margin-top:6px">📍 Location sent by the customer</a>`:''}</div>`:''}
 function payFree(v){const T=v.ticket&&W.tickets?.get(v.ticket);return T?.bill==='Warranty'||T?.bill==='AMC'}
 function siteDues(){const rc=new Set(pAll('txns').filter(t=>t.type==='receipt'&&t.visit).map(t=>t.visit));
  return [...W.visits.values()].filter(v=>v.status==='done'&&v.pay&&['pending','collected'].includes(v.pay.st)&&!v.pay.cleared&&!rc.has(v.id)).sort((a,b)=>(a.pay.due||a.date||'').localeCompare(b.pay.due||b.date||''))}
@@ -735,7 +741,7 @@ function custFig(cid){const pj=new Set(pAll('projects').filter(p=>p.cust===cid).
 V.party=id=>{setTimeout(()=>{const b=$('#cp_link');if(b)b.onclick=()=>sharePortal(id);const e=$('#cp_edit');if(e)e.onclick=()=>custEdit(id)},0);const c=A.parties.get(id);$('#title').textContent='Customer';if(!c){$('#view').innerHTML='<button class="back" data-back>‹ Back</button><div class="card empty">Loading…</div>';return}
  const f=custFig(id),b=bal('cust:'+id),arr=f.arr.sort((a,b)=>(b.date||'').localeCompare(a.date||'')),projs=pAll('projects').filter(p=>p.cust===id);
  const k=(l,v,cls='')=>`<div class="kpi ${cls}"><b style="font-size:19px">${inr(v)}</b><span>${l}</span></div>`;
- $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="hero"><div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h2>${esc(c.name)}</h2><button class="ghost" id="cp_edit" style="padding:6px 12px">Edit</button></div><div class="mut">${c.phone?'+'+esc(intl(c.phone)):''}${c.phone?` · <a href="tel:+${esc(intl(c.phone))}">Call</a>`:''}${c.address?' · '+esc(c.address):''}</div></div>
+ $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="hero"><div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h2>${esc(c.name)}</h2><button class="ghost" id="cp_edit" style="padding:6px 12px">Edit</button></div><div class="mut">${c.phone?'+'+esc(intl(c.phone)):''}${c.phone?` · <a href="tel:+${esc(intl(c.phone))}">Call</a>`:''}${c.address?' · '+esc(c.address):''}${c.map?` · <a href="${esc(c.map)}" target="_blank" rel="noopener">📍 Location</a>`:''}</div></div>
  ${contactsHtml(id)}
  <div class="kpis">${k('Billed (all time)',f.inv)}${k('Received',f.rec)}${k(b<0?'Advance held':'To collect',Math.abs(b),b>0?'red':'')}</div>
  <div class="kpis">${k('Total cost',f.cost)}${k('Margin',f.margin,f.margin<0?'red':'')}${k('Warranty cost',f.warr,f.warr?'red':'')}</div>
@@ -1118,7 +1124,8 @@ function visitSheet(vid){const v=W.visits.get(vid);if(!v)return;const mine=(v.wh
  openSheet(`<h3>${esc(v.purpose||VKINDS[v.kind]||'Visit')}</h3><p class="mut small" style="margin-top:-6px">${esc(fdate(v.date))} ${esc(v.time||'')} · ${esc(v.pcode||'')} ${esc(v.pname||'')}</p>
  <div class="card"><dl><dt>Customer</dt><dd>${esc(v.custName||'')}</dd><dt>Site</dt><dd>${esc(v.site||'')}</dd><dt>Team</dt><dd>${esc((v.who||[]).map(uname).join(', '))}</dd>${v.notes?`<dt>Instructions</dt><dd>${esc(v.notes)}</dd>`:''}${v.doneNote?`<dt>Outcome</dt><dd>${esc(v.doneNote)}</dd>`:''}</dl>
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${v.phone?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" href="tel:+${esc(intl(v.phone))}">Call</a>`:''}${ml?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" target="_blank" rel="noopener" href="${esc(ml)}">Directions</a>`:''}${!isExt()||A.projects.get(v.project)?`<a class="ghost" style="padding:8px 12px;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid var(--line)" href="#project=${esc(v.project)}">Project</a>`:''}</div></div>
- ${!isExt()&&v.status==='planned'&&(mine||canPM())?`<button class="ghost" id="vs_loc" style="width:100%;margin-bottom:8px">📍 Save my current location as the site location</button>`:''}
+ ${!isExt()&&isOpenJob(v)&&(mine||canPM())?`<button class="ghost" id="vs_loc" style="width:100%;margin-bottom:8px">📍 ${v.map?'Update':'Save'} my current location as the site location</button>`:''}
+ ${complaintCard(v)}
  ${!isExt()?`<div class="card"><b>Expenses on this visit: ${inr(visitCost(vid))}</b>${ex.map(t=>`<div class="small mut">${esc(t.cat||'')} · ${inr(t.amt)} · ${esc(uname(t.by))}</div>`).join('')}<button class="ghost" id="vs_exp" style="margin-top:8px">+ Add expense for this visit</button></div>`:''}
  ${v.status==='planned'&&can?`<label class="f">What was done<textarea id="vs_note" placeholder="Work done, pending items, next step"></textarea></label><button class="pri" id="vs_done" style="width:100%">Mark done</button>`:''}
  ${canPM()&&v.status==='planned'?`<div style="display:flex;gap:8px;margin-top:8px"><button class="ghost" id="vs_re" style="flex:1">Reschedule</button><button class="danger" id="vs_cx" style="flex:1">Cancel visit</button></div>`:''}`);
@@ -1208,18 +1215,18 @@ function alertMe(msg,id){toast(msg);try{navigator.vibrate&&navigator.vibrate([20
 
 /* ---------- attendance ---------- */
 const myPunch=()=>W.punches.get(S.email+'_'+today());
-function punchKm(p){if(!p)return 0;if(+p.odoOut>+p.odoIn&&+p.odoIn)return +p.odoOut-+p.odoIn;const pts=(p.pts||[]).filter(x=>x.lat);let k=0;for(let i=1;i<pts.length;i++)k+=hav(pts[i-1],pts[i]);return Math.round(k*1.25*10)/10}
+function punchKm(p){if(!p)return 0;if(p.kmDay!=null&&p.kmDay!=='')return +p.kmDay;if(+p.odoOut>+p.odoIn&&+p.odoIn)return +p.odoOut-+p.odoIn;const pts=(p.pts||[]).filter(x=>x.lat);let k=0;for(let i=1;i<pts.length;i++)k+=hav(pts[i-1],pts[i]);return Math.round(k*1.25*10)/10}
 const punchHrs=p=>p?.in?((p.out?.t||(p.date===today()?Date.now():p.in.t))-p.in.t):0;
 async function addPoint(k){const p=myPunch();if(!p||p.out)return;const g=await getGeo();if(!g)return;const pts=[...(p.pts||[]),{t:Date.now(),k,...g}];await saveDoc('punches',p.id,{pts});if(LOCAL){p.pts=pts;A.ver++}}
 function punchCard(){if(isExt())return'';const p=myPunch();
  if(!p)return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>Not punched in</b><div class="mut small">Punch in when you start work. Your location is saved with it.</div></div><button class="pri" id="punch_in">Punch in</button></div>`;
  if(!p.out)return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-left:4px solid var(--grn)"><div><b>On duty since ${new Date(p.in.t).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})}</b><div class="mut small">${fdur(punchHrs(p))} · about ${punchKm(p)} km so far</div></div><button class="ghost" id="punch_out">Punch out</button></div>`;
  return `<div class="card"><b>Day closed</b><div class="mut small">${new Date(p.in.t).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})} to ${new Date(p.out.t).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})} · ${fdur(punchHrs(p))} · ${punchKm(p)} km</div></div>`}
-function bindPunch(){const i=$('#punch_in');if(i)i.onclick=()=>openSheet(`<h3>Punch in</h3><label class="f">Vehicle odometer (km)<input id="pu_odo" type="number" inputmode="numeric" placeholder="Reading on your bike or car"></label>${upOn()?'<label class="f">Odometer photo (optional)<input id="pu_ph" type="file" accept="image/*" capture="environment"></label>':''}<p class="mut small">If you enter the odometer now and when you punch out, travel is taken from it. Otherwise it is estimated from your GPS points.</p><button class="pri" id="pu_go" style="width:100%">Punch in now</button>`)||($('#pu_go').onclick=async()=>{const ph=$('#pu_ph')?.files[0];$('#pu_go').disabled=true;$('#pu_go').textContent='Saving…';let pic='';try{pic=await upOdo(ph,'in')}catch(e){toast('Photo upload failed: '+(e.message||e));$('#pu_go').disabled=false;$('#pu_go').textContent='Punch in now';return}const g=await getGeo();if(!g)toast('Location not available; punched in without it');
-  const id=S.email+'_'+today(),d={email:S.email,date:today(),in:{t:Date.now(),...(g||{})},odoIn:+$('#pu_odo').value||0,odoInPhoto:pic,pts:g?[{t:Date.now(),k:'in',...g}]:[]};if(await saveDoc('punches',id,d)){if(LOCAL)W.punches.set(id,{...d,id});closeSheet();toast('Punched in');render(true)}});
+function bindPunch(){const i=$('#punch_in');if(i)i.onclick=()=>openSheet(`<h3>Punch in</h3><p class="mut small">Your location is saved with the punch. You enter the total km for the day when you punch out.</p><button class="pri" id="pu_go" style="width:100%">Punch in now</button>`)||($('#pu_go').onclick=async()=>{const ph=$('#pu_ph')?.files[0];$('#pu_go').disabled=true;$('#pu_go').textContent='Saving…';let pic='';try{pic=await upOdo(ph,'in')}catch(e){toast('Photo upload failed: '+(e.message||e));$('#pu_go').disabled=false;$('#pu_go').textContent='Punch in now';return}const g=await getGeo();if(!g)toast('Location not available; punched in without it');
+  const id=S.email+'_'+today(),d={email:S.email,date:today(),in:{t:Date.now(),...(g||{})},pts:g?[{t:Date.now(),k:'in',...g}]:[]};if(await saveDoc('punches',id,d)){if(LOCAL)W.punches.set(id,{...d,id});closeSheet();toast('Punched in');render(true)}});
  const o=$('#punch_out');if(o)o.onclick=()=>{const open=[...W.visits.values()].filter(v=>(v.who||[]).includes(S.email)&&running(v));
-  openSheet(`<h3>Punch out</h3>${open.length?`<p style="color:var(--red)">${open.length} job timer still running. Pause or complete it first.</p>`:''}<label class="f">Vehicle odometer (km)<input id="pu_odo" type="number" inputmode="numeric"></label>${upOn()?'<label class="f">Odometer photo (optional)<input id="pu_ph" type="file" accept="image/*" capture="environment"></label>':''}<button class="pri" id="pu_go" style="width:100%">Punch out now</button>`);
-  $('#pu_go').onclick=async()=>{const ph=$('#pu_ph')?.files[0];$('#pu_go').disabled=true;$('#pu_go').textContent='Saving…';let pic='';try{pic=await upOdo(ph,'out')}catch(e){toast('Photo upload failed: '+(e.message||e));$('#pu_go').disabled=false;$('#pu_go').textContent='Punch out now';return}const p=myPunch(),g=await getGeo();const pts=[...(p.pts||[]),...(g?[{t:Date.now(),k:'out',...g}]:[])];const d={out:{t:Date.now(),...(g||{})},odoOut:+$('#pu_odo').value||0,odoOutPhoto:pic,pts};
+  openSheet(`<h3>Punch out</h3>${open.length?`<p style="color:var(--red)">${open.length} job timer still running. Pause or complete it first.</p>`:''}<label class="f">Total km travelled today *<input id="pu_km" type="number" inputmode="decimal" min="0" placeholder="e.g. 42"></label><p class="mut small" style="margin-top:-6px">GPS estimate for today: about ${punchKm(myPunch())} km</p><button class="pri" id="pu_go" style="width:100%">Punch out now</button>`);
+  $('#pu_go').onclick=async()=>{const kmv=$('#pu_km').value;if(kmv===''||+kmv<0){toast('Enter the total km for today (0 if none)');return}$('#pu_go').disabled=true;$('#pu_go').textContent='Saving…';const p=myPunch(),g=await getGeo();const pts=[...(p.pts||[]),...(g?[{t:Date.now(),k:'out',...g}]:[])];const d={out:{t:Date.now(),...(g||{})},kmDay:+kmv,pts};
    if(await saveDoc('punches',p.id,d)){if(LOCAL)Object.assign(p,d);closeSheet();toast('Punched out');render(true)}}}}
 
 V.attendance=()=>{$('#title').textContent='Attendance';if(!(isMgr()||fin())){location.hash='more';return}const mo=S.attMonth||today().slice(0,7),rate=+A.meta.kmRate||0;
@@ -1271,7 +1278,7 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
  <div class="f">Priority</div><div class="pick" id="jb_pr" style="margin-bottom:10px">${JPRI.map(x=>`<button type="button" data-v="${x}" class="${x===(v?.priority||tk?.priority||'Medium')?'on':''}">${x}</button>`).join('')}</div>
  <div class="row2"><label class="f">Date<input id="jb_d" type="date" value="${esc(v?.date||today())}"></label><label class="f">Time<input id="jb_tm" type="time" value="${esc(v?.time||'10:00')}"></label></div>
  <label class="f">Site / place<input id="jb_s" value="${esc(v?.site||tk?.site||p?.site||'')}"></label>
- <label class="f">Location<input id="jb_m" value="${esc(v?.map||tk?.map||(p?mapLink(p):''))}" placeholder="Maps link or coordinates"></label><button type="button" class="ghost" id="jb_here" style="margin:-4px 0 10px">📍 Use my current location</button>
+ <label class="f">Location<input id="jb_m" value="${esc(v?.map||tk?.siteMap||tk?.map||p?.map||A.parties.get(p?.cust||tk?.party||'')?.map||'')}" placeholder="Paste the Google Maps link here"></label><button type="button" class="ghost" id="jb_here" style="margin:-4px 0 10px">📍 Use my current location</button>
  <div class="f">Assign to *</div><div class="card" style="padding:6px 10px;background:var(--bg)">${fieldUsers().map(([e,u])=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-who="${esc(e)}" ${who.includes(e)?'checked':''} style="width:20px;min-height:20px">${esc(u.name||e)}${esc(roleTag(u))}</label>`).join('')}</div>
  <label class="f">Instructions<textarea id="jb_n" placeholder="What to do, what to carry">${esc(v?.notes||'')}</textarea></label>
  ${v?'':'<label class="f">Repeat<select id="jb_r"><option value="1">Once</option><option value="3">Every month for 3 months</option><option value="6">Every month for 6 months</option><option value="12">Every month for 12 months</option></select></label>'}
@@ -1282,7 +1289,7 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
   // A chosen customer's own project is picked for you (newest first); you can still change it
   const want=v?v.project:pid||(sel?.party&&ps[0]?ps[0].id:'');
   $('#jb_p').innerHTML='<option value="">No project (service / one-off job)</option>'+ps.map(x=>`<option value="${esc(x.id)}"${x.id===want?' selected':''}>${esc(projName(x.id))}</option>`).join('');
-  if(want&&!v){const x=A.projects.get(want);if(x){if(!$('#jb_s').value)$('#jb_s').value=x.site||'';if(!$('#jb_m').value)$('#jb_m').value=mapLink(x)}}};
+  if(want&&!v){const x=A.projects.get(want);if(x){if(!$('#jb_s').value)$('#jb_s').value=x.site||'';if(!$('#jb_m').value&&x.map)$('#jb_m').value=x.map}}};
  drawSel();
  $('#jb_q').oninput=e=>{const q=e.target.value.trim().toLowerCase(),qd=digits(q);if(q.length<2){$('#jb_res').innerHTML='';return}
   const parties=pAll('parties').filter(x=>x.kind==='customer'&&(x.name.toLowerCase().includes(q)||(qd.length>3&&(x.phone||'').includes(qd)))).slice(0,6).map(x=>({party:x.id,name:x.name,phone:x.phone||'',tag:'Customer'}));
@@ -1290,7 +1297,7 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
   const res=[...parties,...leads];W._res=res;$('#jb_res').innerHTML=res.map((r,i)=>`<div class="card" data-pick="${i}" style="padding:8px 12px;margin:6px 0 0;cursor:pointer"><b>${esc(r.name)}</b> <span class="small mut">${esc(r.phone)} · ${esc(r.tag)}</span></div>`).join('')||'<p class="mut small">No match. Use + New customer.</p>'};
  $('#jb_res').onclick=e=>{const d=e.target.closest('[data-pick]');if(!d)return;sel=W._res[+d.dataset.pick];if(sel.site&&!$('#jb_s').value)$('#jb_s').value=sel.site;drawSel()};
  $('#jb_newc').onclick=()=>{$('#jb_nc').style.display='grid';$('#jb_nn').value=$('#jb_q').value;$('#jb_nn').focus()};
- $('#jb_p').onchange=()=>{const x=A.projects.get($('#jb_p').value);if(x){if(!$('#jb_s').value)$('#jb_s').value=x.site||'';if(!$('#jb_m').value)$('#jb_m').value=mapLink(x)}};
+ $('#jb_p').onchange=()=>{const x=A.projects.get($('#jb_p').value);if(x){if(!$('#jb_s').value)$('#jb_s').value=x.site||'';if(!$('#jb_m').value&&x.map)$('#jb_m').value=x.map}};
  $('#jb_pr').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#jb_pr').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')};
  $('#jb_here').onclick=()=>hereLoc(u=>{$('#jb_m').value=u});
  const rqx=$('#jb_rq_x');if(rqx)rqx.onclick=async()=>{if(!confirm('Cancel this site visit request?'))return;await saveDoc('visits',v.id,{status:'cancelled',cancelledBy:S.email});closeSheet();toast('Request cancelled');render(true)};
@@ -1330,6 +1337,8 @@ V.job=id=>{clearInterval(jobTick);const v=W.visits.get(id);$('#title').textConte
  ${v.est?`<dt>Estimated</dt><dd>${v.est} hrs</dd>`:''}<dt>Assigned</dt><dd>${esc((v.who||[]).map(uname).join(', '))}</dd>${v.pname?`<dt>Project</dt><dd><a href="#project=${esc(v.project)}">${esc((v.pcode||'')+' '+v.pname)}</a></dd>`:''}
  ${v.notes?`<dt>Instructions</dt><dd>${esc(v.notes)}</dd>`:''}${v.acceptedBy?`<dt>Accepted</dt><dd>${esc(uname(v.acceptedBy))} · ${esc(fwhen(v.acceptedAt))}</dd>`:''}${v.declineNote?`<dt>Declined</dt><dd>${esc(uname(v.declinedBy))}: ${esc(v.declineNote)}</dd>`:''}</dl></div>
  ${v.party&&!isExt()?contactsHtml(v.party):''}
+ ${complaintCard(v)}
+ ${!isExt()&&isOpenJob(v)&&(mine||canPM())?`<button class="ghost" id="jb_loc" style="width:100%;margin-bottom:10px">📍 ${v.map?'Update':'Save'} my current location as the site location</button>`:''}
  <div class="card" style="text-align:center"><div class="mut small">Time spent on site</div><div id="jb_clock" style="font-size:34px;font-weight:800;letter-spacing:1px">${fdur(spent(v))}</div>
  ${(v.segs||[]).length?`<div class="small mut">${v.segs.map(x=>new Date(x.s).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+' to '+(x.e?new Date(x.e).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'now')).join(' · ')}</div>`:''}
  ${dist!=null?`<div class="small" style="margin-top:4px;color:${dist>500?'var(--red)':'var(--grn)'}">Started ${dist<1000?dist+' m':(dist/1000).toFixed(1)+' km'} from the site pin</div>`:''}</div>
@@ -1360,6 +1369,7 @@ V.job=id=>{clearInterval(jobTick);const v=W.visits.get(id);$('#title').textConte
   <label class="f" style="margin-top:8px">Note<input id="pp_n" placeholder="Optional"></label><button class="pri" id="pp_go" style="width:100%">Postpone</button>`);
   $('#pp_r').onclick=e=>{const x=e.target.closest('[data-v]');if(!x)return;$('#pp_r').querySelectorAll('button').forEach(y=>y.classList.toggle('on',y===x))};
   $('#pp_go').onclick=async()=>{const d=$('#pp_d').value,r=($('#pp_r .on')||{}).dataset?.v;if(!d||!r){toast('Choose the new date and a reason');return}const n=$('#pp_n').value.trim();closeSheet();await shift('postpone',d,r+(n?': '+n:''))}};
+ if(b('jb_loc'))b('jb_loc').onclick=()=>saveSiteLoc(v,b('jb_loc'));
  if(b('jb_rs'))b('jb_rs').onclick=()=>jobSheet(v.project||null,v);
  if(b('jb_pause'))b('jb_pause').onclick=async()=>{const sg=[...v.segs];sg[sg.length-1]={...sg[sg.length-1],e:Date.now()};await up({status:'paused',segs:sg})};
  if(b('jb_done'))b('jb_done').onclick=()=>{openSheet(`<h3>Complete job</h3><label class="f">Work done *<textarea id="cd_n" placeholder="What was done, pending items, next step"></textarea></label><label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" id="cd_ok" style="width:22px;min-height:22px">Customer checked the work and is satisfied</label>
@@ -1378,7 +1388,7 @@ V.job=id=>{clearInterval(jobTick);const v=W.visits.get(id);$('#title').textConte
  if(b('jb_col'))b('jb_col').onclick=()=>{S.prefill={visit:id,project:v.project,party:v.party,svc:!v.project};location.hash='entry=receipt'};
  if(b('jb_edit'))b('jb_edit').onclick=()=>jobSheet(null,v);
  if(b('jb_cx'))b('jb_cx').onclick=async()=>{const x=b('jb_cx');if(!x.dataset.sure){x.dataset.sure=1;x.textContent='Tap again to cancel';return}await up({status:'cancelled'})};
- const l1=b('vs_loc');if(l1)l1.onclick=()=>hereLoc(async u=>{await saveDoc('projects',v.project,{map:u,mapBy:S.email});for(const x of W.visits.values())if(x.project===v.project&&isOpenJob(x)&&(canPM()||(x.who||[]).includes(S.email)))await saveDoc('visits',x.id,{map:u});l1.textContent='Site location saved'})};
+ const l1=b('vs_loc');if(l1)l1.onclick=()=>saveSiteLoc(v,l1);}
 
 /* ================= TICKETS, LEAVE, PAYROLL ================= */
 W.tickets=new Map();W.leaves=new Map();

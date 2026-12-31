@@ -27,9 +27,11 @@ async function notify(emails, title, body, hash) {
   if (!tokens.length) { logger.info('No devices for', emails); return; }
   const res = await admin.messaging().sendEachForMulticast({
     tokens,
+    android: { priority: 'high' },
     notification: { title, body: String(body || '').slice(0, 240) },
     webpush: {
-      notification: { icon: APP + 'icon-192.png', badge: APP + 'icon-192.png' },
+      headers: { Urgency: 'high', TTL: '86400' },
+      notification: { icon: APP + 'icon-192.png', badge: APP + 'icon-192.png', requireInteraction: true, tag: hash || 'hipzone', renotify: true },
       fcmOptions: { link: APP + (hash ? '#' + hash : '') },
     },
   });

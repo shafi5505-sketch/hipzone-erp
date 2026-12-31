@@ -80,7 +80,7 @@ const TX={
  net:['തുറക്കാൻ പറ്റിയില്ല. ഇന്റർനെറ്റ് നോക്കി വീണ്ടും ശ്രമിക്കുക.','Could not load. Check your internet and try again.'],
  again:['വീണ്ടും ശ്രമിക്കുക','Please try again'],
  tno:['നിങ്ങളുടെ പരാതി നമ്പർ','Your complaint number'],tnoS:['ഈ നമ്പർ സൂക്ഷിക്കുക. ഇത് വെച്ച് പരാതിയുടെ സ്ഥിതി ഈ പേജിൽ നോക്കാം.','Keep this number. You can follow your complaint on this page.'],
- newC:['പുതിയ പരാതി','New complaint'],
+ newC:['പുതിയ പരാതി','New complaint'],camP:['📷 ഫോട്ടോ എടുക്കുക','📷 Take photo'],camV:['🎥 വീഡിയോ എടുക്കുക','🎥 Record video'],gal:['🖼️ ഗാലറിയിൽ നിന്ന്','🖼️ From gallery'],
  loc:['📍 ലൊക്കേഷൻ അയക്കുക','📍 Share my location'],locOk:['ലൊക്കേഷൻ ചേർത്തു','Location added'],locWait:['ലൊക്കേഷൻ എടുക്കുന്നു…','Getting location…'],
  locNo:['ലൊക്കേഷൻ കിട്ടിയില്ല. ഫോണിലെ Location ഓൺ ആക്കി "Allow" കൊടുക്കുക, അല്ലെങ്കിൽ സ്ഥലം എഴുതുക.','Could not get the location. Turn on Location and tap Allow, or type the place.'],
  locS:['ടെക്നീഷ്യന് വഴി കണ്ടുപിടിക്കാൻ എളുപ്പമാകും','Helps our technician find you']};
@@ -102,7 +102,8 @@ function voiceBox(k){if(!(k in VOICE))VOICE[k]=null;const v=VOICE[k];
  return `<div class="vh">${mic}<div class="vt" id="vt_${k}">${v?T('recd'):T('tap')}</div><div class="vs" id="vs_${k}">${canRec?T('tapS'):T('phoneRec')}</div><div class="vp" id="vp_${k}">${v?vPrev(k):''}</div></div>`}
 function vPrev(k){const v=VOICE[k];if(!v)return'';if(!v.url)v.url=URL.createObjectURL(v.blob);return `<audio src="${v.url}" controls></audio><button type="button" class="ghost" data-vx="${k}">${T('redo')}</button>`}
 function drawVoice(k){const v=VOICE[k];$('#vt_'+k).textContent=v?T('recd'):T('tap');$('#vp_'+k).innerHTML=v?vPrev(k):''}
-function mediaBox(k){if(!MED[k])MED[k]=[];return `<div class="or">${T('orT')}</div><div class="md"><label>${T('photo')}<input type="file" accept="image/*,video/*" multiple style="display:none" data-mf="${k}"></label></div><div class="mdl" id="ml_${k}"></div>`}
+function mediaBox(k){if(!MED[k])MED[k]=[];return `<div class="or">${T('orT')}</div><div class="md"><label>${T('camP')}<input type="file" accept="image/*" capture="environment" style="display:none" data-mf="${k}"></label><label>${T('camV')}<input type="file" accept="video/*" capture="environment" style="display:none" data-mf="${k}"></label></div>
+ <div class="md" style="margin-top:-4px"><label style="font-weight:500">${T('gal')}<input type="file" accept="image/*,video/*" multiple style="display:none" data-mf="${k}"></label></div><div class="mdl" id="ml_${k}"></div>`}
 function drawMed(k){const el=$('#ml_'+k);if(el)el.innerHTML=MED[k].map((m,i)=>`<span>${m.type.startsWith('image')?'📷':'🎬'} ${esc(m.label)}<b data-mx="${k}:${i}">✕</b></span>`).join('')}
 async function shrink(f){if(!f.type.startsWith('image/')||f.size<600e3)return f;try{const bm=await createImageBitmap(f),sc=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=bm.width*sc;c.height=bm.height*sc;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.82))}catch(e){return f}}
 let REC=null;

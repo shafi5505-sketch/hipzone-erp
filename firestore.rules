@@ -43,6 +43,8 @@ service cloud.firestore {
       allow update, delete: if fin();
       // Anyone on the team can create the customer page link
       allow update: if internal() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['portal']);
+      // Field staff can save the customer's site location from the site
+      allow update: if internal() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['map', 'mapBy']);
       // Anyone on the team can correct a customer's name, phone, address and other contacts
       allow update: if internal() && resource.data.kind == 'customer'
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'address', 'contacts', 'editedBy', 'editedAt'])
