@@ -51,3 +51,4 @@ jobs:
           curl -sf -X PATCH -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" -H "X-Goog-User-Project: $PROJECT" \
             "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config?updateMask=smsRegionConfig" \
             -d @ops/auth-config.json | head -c 400; echo
+# CI set up 2026-12-31
