@@ -967,7 +967,8 @@ function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):nul
  <div class="f">Type</div><div class="pick" id="pj_t" style="margin-bottom:10px"><button type="button" data-v="project" class="${ty==='project'?'on':''}">Full project (house under construction)</button><button type="button" data-v="quick" class="${ty==='quick'?'on':''}">Quick job (existing house)</button></div>
  ${p?'':`<label class="f">Customer name *<input id="pj_c" value="${esc(c.name)}"></label><label class="f">Phone<input id="pj_p" type="tel" value="${esc(c.phone)}"></label>`}
  ${p?'':`<div class="f">From a lead (optional)</div><input id="pj_lq" placeholder="Search lead by name or phone" style="margin-bottom:4px"><div id="pj_lr"></div>`}
- <label class="f">Project name *<input id="pj_n" value="${esc(p?.name||prefill.title||'')}" placeholder="e.g. Villa automation + CCTV"></label>
+ <label class="f">Project name *<input id="pj_n" value="${esc(p?.name||prefill.title||c.name||'')}" placeholder="e.g. Villa automation + CCTV"></label>
+ ${p?'':`<label class="small" style="display:flex;gap:8px;align-items:center;margin:-6px 0 10px"><input type="checkbox" id="pj_same" ${prefill.title?'':'checked'} style="width:20px;min-height:20px">Same as customer name</label>`}
  ${fin()?`<div class="row2"><label class="f">Order value incl. GST (₹)<input id="pj_v" type="number" inputmode="decimal" value="${esc(p?.valueIncl||(p?.value?Math.round(p.value*(1+(p.gst??18)/100)):'')||prefill.est||'')}"></label><label class="f">GST %<select id="pj_g">${[18,28,12,5,0].map(g=>`<option${g===(p?.gst??18)?' selected':''}>${g}</option>`).join('')}</select></label></div><p class="mut small" id="pj_vx" style="margin:-4px 0 8px"></p>`:''}
  ${!p&&fin()?`<div class="card" style="padding:10px;background:var(--bg)"><b>Advance received</b><div class="row2" style="margin-top:6px"><input id="pj_adv" type="number" inputmode="decimal" placeholder="Amount ₹ (leave empty if none)"><select id="pj_advto">${moneyAccts().map(([a,l])=>`<option value="${esc(a)}">${esc(l)}</option>`).join('')}</select></div><select id="pj_advm" style="margin-top:6px">${MODES.map(m=>`<option>${m}</option>`).join('')}</select></div>`:''}
  <div class="f">From a quotation${p?.quoteNo?' (linked: '+esc(p.quoteNo)+')':''}</div><input id="pj_qq" placeholder="Search quotation by number or customer" style="margin-bottom:4px"><div id="pj_qr"></div><p class="mut small" id="pj_qm" style="margin:2px 0 8px"></p>
@@ -982,19 +983,23 @@ function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):nul
  <button class="pri" id="pj_go" style="width:100%;margin-top:10px">${p?'Save':'Create'}</button>`);
  const vx=()=>{const v=$('#pj_v'),x=$('#pj_vx');if(v&&x){const g=+$('#pj_g').value,a=+v.value||0;x.textContent=a?`Before GST ${inr(a/(1+g/100))} · GST ${inr(a-a/(1+g/100))}`:''}};
  if($('#pj_v')){$('#pj_v').oninput=vx;$('#pj_g').onchange=vx;vx()}
+ // Most customers have one project: the project name follows the customer name until unticked.
+ const same=$('#pj_same'),pn=$('#pj_n'),pc=$('#pj_c');
+ const syncName=()=>{if(!same)return;pn.readOnly=same.checked;pn.style.opacity=same.checked?.6:1;if(same.checked)pn.value=pc.value.trim()};
+ if(same){same.onchange=()=>{syncName();if(!same.checked){pn.focus();pn.select()}};pc.addEventListener('input',syncName);syncName()}
  $('#pj_here').onclick=()=>hereLoc(u=>{$('#pj_m').value=u});
  const lq=$('#pj_lq');if(lq){const used=new Set(pAll('projects').map(x=>x.lead).filter(Boolean));let res=[];
   lq.oninput=()=>{const q=lq.value.trim().toLowerCase(),qd=digits(q);if(q.length<2){$('#pj_lr').innerHTML='';return}
    res=all().filter(l=>!used.has(l.id)&&((l.name||'').toLowerCase().includes(q)||(qd.length>3&&digits(l.phone).includes(qd)))).sort((a,b)=>(a.stage==='Won'?0:1)-(b.stage==='Won'?0:1)).slice(0,8);
    $('#pj_lr').innerHTML=res.map((l,i)=>`<div class="card" data-pjl="${i}" style="padding:8px 12px;margin:4px 0;cursor:pointer"><b>${esc(l.name)}</b> <span class="small mut">${esc(l.phone||'')} · ${esc(l.stage)}${l.est?' · '+inr(l.est):''}</span></div>`).join('')||'<p class="small mut">No lead found.</p>'};
   $('#pj_lr').onclick=e=>{const d=e.target.closest('[data-pjl]');if(!d)return;const l=res[+d.dataset.pjl];prefill.leadId=l.id;
-   $('#pj_c').value=l.name||'';$('#pj_p').value=l.phone||'';if(!$('#pj_n').value)$('#pj_n').value=(l.services||[]).join(' + ')||l.name||'';if($('#pj_v')&&!$('#pj_v').value&&l.est)$('#pj_v').value=Math.round(l.est*1.18);vx();
+   $('#pj_c').value=l.name||'';$('#pj_p').value=l.phone||'';syncName();if(!$('#pj_n').value)$('#pj_n').value=(l.services||[]).join(' + ')||l.name||'';if($('#pj_v')&&!$('#pj_v').value&&l.est)$('#pj_v').value=Math.round(l.est*1.18);vx();
    if(!$('#pj_s').value)$('#pj_s').value=[l.place,l.district].filter(Boolean).join(', ');lq.value=l.name;$('#pj_lr').innerHTML=`<p class="small" style="color:var(--grn)">Linked to lead: ${esc(l.name)} (${esc(l.stage)})</p>`}}
  const qq=$('#pj_qq');let qres=[];if(qq){qq.onfocus=()=>loadQuotes();qq.oninput=async()=>{const all=await loadQuotes();const t=qq.value.trim().toLowerCase(),td=digits(t);if(!t){$('#pj_qr').innerHTML='';return}
    qres=all.filter(q=>[q.quotationNumber,q.client?.name,q.proposalTitle].join(' ').toLowerCase().includes(t)||(td.length>3&&digits(q.client?.phone).includes(td))).slice(0,8);
    $('#pj_qr').innerHTML=qres.map((q,i)=>`<div class="card" data-pjq="${i}" style="padding:8px 12px;margin:4px 0;cursor:pointer"><b>${esc(q.quotationNumber||'')}</b> ${esc(q.client?.name||'')} <span class="small mut">${esc(fdate((q.quotationDate||q.createdAt||'').slice(0,10)))} · ${inr(q.grandTotal||0)} · ${esc(q.status||'')}</span></div>`).join('')||'<p class="small mut">No quotation found.</p>'};
   $('#pj_qr').onclick=e=>{const d=e.target.closest('[data-pjq]');if(!d)return;const q=qres[+d.dataset.pjq];const lines=qToLines(q);
-   if($('#pj_c')&&!$('#pj_c').value)$('#pj_c').value=q.client?.name||'';if($('#pj_p')&&!$('#pj_p').value)$('#pj_p').value=q.client?.phone||'';
+   if($('#pj_c')&&!$('#pj_c').value)$('#pj_c').value=q.client?.name||'';if($('#pj_p')&&!$('#pj_p').value)$('#pj_p').value=q.client?.phone||'';syncName();
    if(!$('#pj_n').value)$('#pj_n').value=q.proposalTitle||q.projectDescription||('Quotation '+(q.quotationNumber||''));if(!$('#pj_s').value)$('#pj_s').value=q.client?.address||'';
    if($('#pj_v')&&q.grandTotal)$('#pj_v').value=Math.round(q.grandTotal);if($('#pj_g')&&q.taxRate!=null&&[...$('#pj_g').options].some(o=>+o.value===+q.taxRate))$('#pj_g').value=q.taxRate;vx();
    window.__quoteItems=lines;window.__quoteMeta={quoteId:q.id,quoteNo:q.quotationNumber||''};qq.value=q.quotationNumber||'';
@@ -1002,11 +1007,11 @@ function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):nul
  $('#pj_qi').onclick=async()=>{const m=$('#pj_qm'),u=$('#pj_q').value.trim();if(!u){m.textContent='Paste the quotation link first.';return}m.textContent='Reading quotation…';const q=await readQuote(u);
   if(!q){m.textContent='Could not read this link yet. It will be saved as a link. The quotation tool needs the small change described for your developer.';return}
   if(q.total&&$('#pj_v'))$('#pj_v').value=Math.round(q.total);if(q.gstRate!=null&&$('#pj_g'))$('#pj_g').value=q.gstRate;vx();
-  if(q.customer?.name&&$('#pj_c')&&!$('#pj_c').value)$('#pj_c').value=q.customer.name;if(q.customer?.phone&&$('#pj_p')&&!$('#pj_p').value)$('#pj_p').value=q.customer.phone;
+  if(q.customer?.name&&$('#pj_c')&&!$('#pj_c').value){$('#pj_c').value=q.customer.name;syncName()}if(q.customer?.phone&&$('#pj_p')&&!$('#pj_p').value)$('#pj_p').value=q.customer.phone;
   if(q.site&&!$('#pj_s').value)$('#pj_s').value=q.site;if(q.title&&!$('#pj_n').value)$('#pj_n').value=q.title;
   window.__quoteItems=q.items||[];m.textContent=`Quotation ${q.quoteNo||''} read: ${inr(q.total||0)}${q.items?.length?' · '+q.items.length+' items go to Materials':''}.`};
  $('#sheet').querySelector('#pj_t').onclick=e=>{const b=e.target.closest('button');if(!b)return;b.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')};
- $('#pj_go').onclick=async()=>{const n=$('#pj_n').value.trim();const type=$('#pj_t .on').dataset.v;const tm=[...document.querySelectorAll('[data-tm]')].filter(x=>x.checked).map(x=>x.dataset.tm);
+ $('#pj_go').onclick=async()=>{syncName();const n=$('#pj_n').value.trim()||($('#pj_c')?.value.trim()||'');const type=$('#pj_t .on').dataset.v;const tm=[...document.querySelectorAll('[data-tm]')].filter(x=>x.checked).map(x=>x.dataset.tm);
   const vi=fin()?+$('#pj_v').value||0:0,g=fin()?+$('#pj_g').value:18;
   const common={name:n,type,site:$('#pj_s').value.trim(),siteType:$('#pj_st').value,careOf:$('#pj_co').value,...($('#pj_h')?{handover:$('#pj_h').value}:{}),map:normMap($('#pj_m').value),target:$('#pj_d').value,warrantyYears:+$('#pj_w').value||1,team:tm,quote:$('#pj_q').value.trim(),...(fin()?{valueIncl:vi,gst:g,value:Math.round(vi/(1+g/100))}:{})};
   if(!n){toast('Project name needed');return}
