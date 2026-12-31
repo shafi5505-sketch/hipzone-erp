@@ -813,7 +813,7 @@ V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){$('#view').innerHTM
 const OBSEC=[
  {k:'acc',sh:'Bank & Cash',t:'Bank & cash balances',h:['Account','Balance (₹)','Notes']},
  {k:'cust',sh:'Customers',t:'Customers with money due (projects)',h:['Customer name','Phone','Place','Project name','Order value (₹)','Received so far (₹)','Status (Ongoing / Completed)','Installed on','Warranty years','C/o','Site type']},
- {k:'ex',sh:'Existing customers',t:'Existing customers (customer database)',h:['Customer name','Phone','Place','Systems installed','Installed on','Warranty years','C/o','Site type','Status','Warranty status','Check number','Notes']},
+ {k:'ex',sh:'Existing customers',t:'Existing customers (customer database)',h:['Owner of Lead','Name','Country Code','Phone No.','Address','Site','Projects Done (Asset)','Warranty status','Installed on','Warranty years','Status','Check number','Notes']},
  {k:'lead',sh:'Leads',t:'Leads / enquiries',h:['Name','Phone','Place','Services','Source','Owner','Notes']},
  {k:'vend',sh:'Vendors',t:'Vendors (what we owe)',h:['Vendor name','Phone','GSTIN','Credit days','Amount we owe (₹)','Oldest bill due date']},
  {k:'sal',sh:'Salary due',t:'Salary pending',h:['Employee name','Monthly salary (₹)','Salary still due (₹)']},
@@ -830,6 +830,14 @@ function obTemplate(k){const x=OBSEC.find(y=>y.k===k);if(!x||!window.XLSX)return
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,x.sh);XLSX.writeFile(wb,'Hipzone '+x.sh.replace(/[^A-Za-z ]/g,'')+'.xlsx')}
 const xlDate=v=>{if(v===''||v==null)return'';if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+v*864e5);return d.toISOString().slice(0,10)}
  const t=String(v).trim(),m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return/^\d{4}-\d{2}-\d{2}/.test(t)?t.slice(0,10):''};
+const OBALIAS={'owner of lead':'C/o','owner':'C/o','c/o':'C/o','care of':'C/o','name':'Customer name','customer':'Customer name','customer name':'Customer name','country code':'Country code','code':'Country code',
+ 'phone no.':'Phone','phone no':'Phone','phone number':'Phone','mobile':'Phone','phone':'Phone','address':'Place','place':'Place','location':'Place','site':'Site type','site type':'Site type',
+ 'projects done (asset)':'Systems installed','projects done':'Systems installed','systems installed':'Systems installed','asset':'Systems installed','warenty status':'Warranty status','warrenty status':'Warranty status','warranty status':'Warranty status','warranty':'Warranty status'};
+function obRow(r){const o={};for(const [k,v] of Object.entries(r)){const n=String(k).trim().replace(/\s+/g,' '),a=OBALIAS[n.toLowerCase()]||n;if(o[a]===undefined||o[a]==='')o[a]=v}return o}
+function obPhone(cc,p){let c=String(cc??'').replace(/\D/g,''),n=String(p??'').replace(/\D/g,'').replace(/^0+/,'');if(!n)return{ph:'',bad:true};
+ if(c==='975')c='971';if(!c){if(n.length===10)c='91';else if(n.length>10)return{ph:n,bad:false};else c='91'}
+ if(n.startsWith(c)&&n.length>10)n=n.slice(c.length);const L={'91':10,'971':9,'974':8,'965':8,'973':8,'966':9,'968':8}[c];
+ return{ph:c==='91'?n:c+n,bad:!L||n.length!==L}}
 const careBy=v=>{const t=String(v||'').trim().toLowerCase();if(!t)return S.email;const u=[...S.users.entries()].find(([e,u])=>e===t||(u.name||'').toLowerCase()===t||(u.name||'').toLowerCase().split(' ')[0]===t);return u?u[0]:String(v).trim()};
 const siteT=v=>{const t=String(v||'').trim().toLowerCase();return SITETYPES.find(x=>x.toLowerCase()===t)||(t?'Other':'')};
 async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg=$('#ob_msg');$('#ob_go').disabled=true;let n=0;const num=v=>+String(v).replace(/[^0-9.\-]/g,'')||0;
@@ -851,15 +859,16 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
    ...(st==='Completed'?{existing:true,handover:inst,stage:warrantyStage(inst,wy),stageAt:today()}:{stage:'Installation',stageAt:today()})};
   const pid=fs.collection('projects').doc().id;await saveDoc('projects',pid,pdoc);if(LOCAL)A.projects.set(pid,{...pdoc,id:pid});
   const bal=st==='Completed'?val-rec:-rec;if(bal)await P({party:c,project:pid,recv:rec,lines:[{a:'cust:'+c,dr:bal>0?bal:0,cr:bal<0?-bal:0},{a:'open',dr:bal<0?-bal:0,cr:bal>0?bal:0}]})}
- let exN=0;for(const r of (d.ex||[])){const nm=String(r['Customer name']).trim();if(!nm||/^example/i.test(nm))continue;const ph=digits(r['Phone']),place=String(r['Place']||'').trim(),sys=String(r['Systems installed']||'').trim()||'Existing installation';
-  const chk=/^y/i.test(String(r['Check number']||'')),ongo=/^o|progress/i.test(String(r['Status']||'')),wst=String(r['Warranty status']||'').trim();
+ let exN=0;for(const r0 of (d.ex||[])){const r=obRow(r0),nm=String(r['Customer name']||'').trim();if(!nm||/^example/i.test(nm))continue;const place=String(r['Place']||'').trim(),sys=String(r['Systems installed']||'').trim()||'Existing installation';
+  const pp=obPhone(r['Country code'],r['Phone']),ph=pp.ph;
+  const chk=/^y/i.test(String(r['Check number']||''))||pp.bad,ongo=/^o|progress/i.test(String(r['Status']||'')),w0=String(r['Warranty status']||'').trim(),wst=/expir/i.test(w0)?'Expired':/under|valid|active|^in/i.test(w0)?'Under warranty':w0;
   let c=pAll('parties').find(x=>x.kind==='customer'&&(ph?x.phone===ph:x.name.toLowerCase()===nm.toLowerCase()))?.id;
   if(!c){c=fs.collection('parties').doc().id;const pd={name:nm,phone:ph,kind:'customer',state:'Kerala',address:place,createdAt:Date.now(),imported:'customer-db',...(chk?{phoneCheck:true,note:'Check phone number'}:{})};await saveDoc('parties',c,pd);if(LOCAL)A.parties.set(c,{id:c,...pd})}
   if(pAll('projects').some(x=>x.cust===c&&x.status!=='Cancelled'&&(x.site||'').toLowerCase()===place.toLowerCase())){skip++;continue}
   const co=careBy(r['C/o']),stt=siteT(r['Site type']);
   if(ongo){const pid=fs.collection('projects').doc().id,pdoc={code:nextProj(),name:sys,type:'quick',cust:c,custName:nm,custPhone:ph,site:place,siteType:stt,careOf:co,status:'Ongoing',stage:'Installation',stageAt:today(),start:date,warrantyYears:1,team:[],by:S.email,createdAt:Date.now(),opening:true,importRef:'customer-db'};
    await saveDoc('projects',pid,pdoc);if(LOCAL)A.projects.set(pid,{...pdoc,id:pid});exN++;n++;msg.textContent='Saving… '+n;continue}
-  if(await existingProject({cust:c,custName:nm,custPhone:ph,site:place,systems:sys,installedOn:xlDate(r['Installed on']),warrantyYears:num(r['Warranty years'])||1,careOf:co,siteType:stt,warrantyNote:wst||'Not known',phoneCheck:chk,importRef:'customer-db'})){exN++;n++;msg.textContent='Saving… '+n}}
+  if(await existingProject({cust:c,custName:nm,custPhone:ph,site:place,systems:sys,installedOn:xlDate(r['Installed on']),warrantyYears:num(r['Warranty years'])||1,careOf:co,siteType:stt,warrantyNote:wst||'Not known',phoneCheck:chk,importRef:'customer-db',...(wst==='Under warranty'&&!xlDate(r['Installed on'])?{stage:'Warranty'}:{})})){exN++;n++;msg.textContent='Saving… '+n}}
  for(const r of (d.lead||[])){const nm=String(r['Name']).trim();if(!nm)continue;const ph=digits(r['Phone']);
   if([...(S.leads?.values?.()||[])].some(l=>(ph&&digits(l.phone)===ph)||l.name.toLowerCase()===nm.toLowerCase())){skip++;continue}
   const src=String(r['Source']||'').trim(),id=fs.collection('leads').doc().id,ld={name:nm,phone:ph,place:String(r['Place']||''),district:'',services:String(r['Services']||'').split(/[,&\/]/).map(x=>x.trim()).filter(Boolean),source:SOURCES.includes(src)?src:'Other',sourceRef:'',details:String(r['Notes']||''),
@@ -1372,7 +1381,7 @@ function warrantyStage(h,wy){if(!h)return'Closed';const d=new Date(h+'T00:00');d
 async function existingProject(o){const id=fs.collection('projects').doc().id,h=o.installedOn?String(o.installedOn).slice(0,10):'',wy=+o.warrantyYears||1;
  const doc={code:nextProj(),name:o.systems||'Existing installation',type:'quick',existing:true,cust:o.cust,custName:o.custName||'',custPhone:o.custPhone||'',site:o.site||'',
   status:'Completed',stage:warrantyStage(h,wy),stageAt:today(),start:h||today(),handover:h,warrantyYears:wy,team:[],by:S.email,createdAt:Date.now(),
-  ...(o.careOf?{careOf:o.careOf}:{}),...(o.siteType?{siteType:o.siteType}:{}),...(o.warrantyNote?{warrantyNote:o.warrantyNote}:{}),...(o.phoneCheck?{phoneCheck:true}:{}),...(o.importRef?{importRef:o.importRef}:{})};
+  ...(o.careOf?{careOf:o.careOf}:{}),...(o.siteType?{siteType:o.siteType}:{}),...(o.warrantyNote?{warrantyNote:o.warrantyNote}:{}),...(o.phoneCheck?{phoneCheck:true}:{}),...(o.importRef?{importRef:o.importRef}:{}),...(o.stage?{stage:o.stage}:{})};
  if(!await saveDoc('projects',id,doc))return'';if(LOCAL)A.projects.set(id,{...doc,id});return id}
 function ticketSheet(t=null){openSheet(`<h3>${t?'Edit ticket':'New support ticket'}</h3><div class="f">Customer *</div><div id="tk_c"></div>
  <label class="f">Problem *<textarea id="tk_i" placeholder="What the customer reported">${esc(t?.issue||'')}</textarea></label>
