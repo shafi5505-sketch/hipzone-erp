@@ -160,7 +160,7 @@ const inr=n=>'₹'+Math.round(+n||0).toLocaleString('en-IN');
 const digits=s=>String(s||'').replace(/\D/g,'');
 const intl=p=>{p=digits(p);return p.length===10?'91'+p:p};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',2600)};
+const toast=m=>{try{unbusy()}catch(e){}const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',2600)};
 const ICON={
  call:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>',
  wa:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.8-.9-2-1-.3-.1-.5-.1-.7.1l-.9 1.2c-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5.3-.5c.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.1 4.9 4.3 2.4 1 2.9.8 3.4.7.5 0 1.8-.7 2-1.4.2-.7.2-1.3.2-1.4-.1-.1-.3-.2-.6-.3zM12 2a10 10 0 0 0-8.6 15l-1.4 5 5.2-1.4A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3.1.8.8-3-.2-.3A8.2 8.2 0 1 1 12 20.2z"/></svg>',
@@ -424,7 +424,7 @@ V.team=()=>{$('#title').textContent='Team';if(!isAdmin()){location.hash='more';r
  <button class="pri" type="submit">Add</button></form>
  ${rows.map(([e,u])=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${esc(u.name||'(no name)')}</b><div class="mut small">${esc(e)}</div></div>
  <select data-role="${esc(e)}" style="width:auto;min-height:40px">${Object.entries(ROLES).map(([k,v])=>`<option value="${k}"${u.role===k?' selected':''}>${esc(v.split(' ')[0])}</option>`).join('')}</select></div>
- <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-acc="${esc(e)}" ${u.acc?'checked':''} style="width:20px;min-height:20px"> Accounts access</label><input data-sal="${esc(e)}" type="number" value="${esc(u.salary||'')}" placeholder="Monthly salary ₹" style="min-height:40px;width:150px"></div>
+ <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap"><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-acc="${esc(e)}" ${u.acc?'checked':''} style="width:20px;min-height:20px"> Accounts access</label><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-own="${esc(e)}" ${u.owner?'checked':''} style="width:20px;min-height:20px"> Owner</label><input data-sal="${esc(e)}" type="number" value="${esc(u.salary||'')}" placeholder="Monthly salary ₹" style="min-height:40px;width:150px"></div>
  <div style="display:flex;gap:8px;margin-top:8px"><input data-name="${esc(e)}" value="${esc(u.name||'')}" placeholder="Name" style="min-height:40px">${e!==S.email?`<button class="danger" data-deluser="${esc(e)}">Remove</button>`:''}</div></div>`).join('')}`;
  $('#uform').onsubmit=async ev=>{ev.preventDefault();const e=$('#u_email').value.trim().toLowerCase(),n=$('#u_name').value.trim();if(!e.includes('@')||!n){toast('Email and name needed');return}
   try{await fs.collection('users').doc(e).set({name:n,role:$('#u_role').value,active:true});toast('Added '+n);formOpen=false;render(true)}catch(err){toast('Could not add: '+(err.message||err))}};
@@ -474,6 +474,10 @@ const A={parties:new Map(),projects:new Map(),txns:new Map(),items:new Map(),met
 const fin=()=>isAdmin()||S.me?.acc===true;
 const pAll=k=>[...A[k].values()];
 const staffCash=()=>[...S.users.entries()].filter(([e,u])=>u.active!==false).map(([e,u])=>['cash:'+e,'Cash · '+(u.name||e.split('@')[0])]);
+// Owners keep a cash account like staff, but their balance is an owner loan, not staff cash.
+const isOwnerAcct=a=>!!S.users.get(String(a).slice(5))?.owner;
+const workerCash=()=>staffCash().filter(([a])=>!isOwnerAcct(a));
+const ownerCash=()=>staffCash().filter(([a])=>isOwnerAcct(a)).map(([a,l])=>[a,l.replace('Cash · ','Owner · ')]);
 const moneyAccts=()=>[...BANKS,...staffCash(),...GROUPCOS];
 function accName(a){if(!a)return'';const [p,...r]=a.split(':');const k=r.join(':');
  const fixed=Object.fromEntries([...BANKS,...GROUPCOS,['gst:out','GST output'],['gst:in','GST input'],['stock','Stock'],['open','Opening balance equity']]);if(fixed[a])return fixed[a];
@@ -537,7 +541,7 @@ V.money=()=>{$('#title').textContent='Money';
  const b=balances(),t=today();
  const recv=Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v>0).reduce((s,[,v])=>s+v,0);
  const adv=-Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v<0).reduce((s,[,v])=>s+v,0);
- const pay=-sumPrefix('vend:');const sal=-sumPrefix('emp:');const staff=staffCash().reduce((s,[a])=>s+Math.max(b[a]||0,0),0),owedStaff=staffCash().reduce((s,[a])=>s+Math.max(-(b[a]||0),0),0);
+ const pay=-sumPrefix('vend:');const sal=-sumPrefix('emp:');const staff=workerCash().reduce((s,[a])=>s+Math.max(b[a]||0,0),0),owedStaff=workerCash().reduce((s,[a])=>s+Math.max(-(b[a]||0),0),0),ownLoan=ownerCash().reduce((s,[a])=>s+Math.max(-(b[a]||0),0),0);
  const dueWeek=pAll('parties').filter(p=>p.kind==='vendor').flatMap(p=>vendorBills(p.id)).filter(x=>x.due&&x.due<=addDays(t,7));
  const k=(l,v,h,cls='')=>`<a class="kpi ${cls}" href="#${h}"><b style="font-size:19px">${inr(v)}</b><span>${l}</span></a>`;
  const act=[['receipt','+ Payment received'],['expense','+ Expense'],['vbill','+ Vendor bill'],['vpay','Pay vendor'],['transfer','Transfer'],['invoice','GST invoice'],['salpay','Pay salary'],['issue','Issue material'],['loan','Loans & assets']];
@@ -551,7 +555,7 @@ V.money=()=>{$('#title').textContent='Money';
  ${siteDueCard()}
  ${svcOpen.length?`<div class="card" style="border-left:4px solid var(--amb)"><b>Paid service collections to invoice (${svcOpen.length})</b><p class="mut small" style="margin:4px 0">Raise a GST invoice for each. It clears the customer's advance.</p>${svcOpen.slice(0,8).map(x=>`<div class="small" data-tx="${esc(x.id)}" style="cursor:pointer;padding:4px 0">${esc(fdate(x.date))} · ${esc(A.parties.get(x.party)?.name||'')} · ${inr(x.amt)} · ${esc(uname(x.by))}</div>`).join('')}</div>`:''}
  ${loanDue.length?`<div class="card" style="border-left:4px solid var(--amb)"><b>Investor return due this month</b>${loanDue.map(([a,l,p])=>`<div class="small" style="padding:4px 0">${esc(l)} · ${inr(p.monthly)}</div>`).join('')}<a href="#entry=loan" class="small">Record payment</a></div>`:''}
- ${owedStaff?`<div class="kpis">${k('Owed to staff',owedStaff,'accounts','red')}</div>`:''}
+ ${owedStaff||ownLoan?`<div class="kpis">${owedStaff?k('Owed to staff',owedStaff,'accounts','red'):''}${ownLoan?k('Owner loans to repay',ownLoan,'accounts','red'):''}</div>`:''}
  <div class="pick" style="margin:12px 0">${act.map(([ty,l])=>`<a class="ghost" style="text-decoration:none;padding:10px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;font-weight:600" href="#entry=${ty}">${l}</a>`).join('')}</div>
  <div class="card" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${[['accounts','Accounts & bank reconciliation'],['projects','Projects'],['parties=customer','Customers'],['parties=vendor','Vendors'],['items','Inventory'],['payroll','Salary'],['accrep','Reports'],['analytics','Analysis'],['accset','Opening balances & lock']].map(([h,l])=>`<a href="#${h}" style="padding:12px;border-radius:10px;background:var(--bg);text-decoration:none;color:var(--ink);font-weight:600">${l}</a>`).join('')}</div>
  <h3>Recent entries</h3>${txList(recent)}`};
@@ -719,7 +723,7 @@ function txSheet(id){const t=A.txns.get(id);if(!t)return;const locked=A.meta.loc
 /* ---------- accounts list & ledger ---------- */
 V.accounts=()=>{$('#title').textContent='Accounts';const b=balances();
  const row=([a,l])=>`<a href="#ledger=${esc(a)}" class="card" style="display:flex;justify-content:space-between;text-decoration:none;color:inherit;padding:12px"><span>${esc(l)}</span><b style="color:${(b[a]||0)<0?'var(--red)':''}">${inr(b[a]||0)}</b></a>`;
- $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts</h2><h3>Banks & office</h3>${BANKS.map(row).join('')}<h3>Cash with staff</h3><p class="mut small" style="margin-top:-4px">Positive: company cash they hold. Negative: they spent their own money and Hipzone owes them.</p>${staffCash().map(row).join('')}<h3>Group companies</h3><p class="mut small" style="margin-top:-4px">Positive: they owe Hipzone. Negative: Hipzone owes them.</p>${GROUPCOS.map(row).join('')}${[['loan','Loans & investors','What Hipzone still owes on each loan or investment.'],['capital','Partner capital','Money partners put in as ownership, not to be repaid.'],['asset','Fixed assets','Vehicles, tools, computers, furniture and deposits at cost.']].map(([k,h,d])=>{const r=books(k);return r.length?`<h3>${h}</h3><p class="mut small" style="margin-top:-4px">${d}</p>${r.map(([a,l,p])=>row([a,l+(+p.monthly?' · '+inr(p.monthly)+'/month':'')])).join('')}`:''}).join('')}`};
+ $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts</h2><h3>Banks & office</h3>${BANKS.map(row).join('')}<h3>Cash with staff</h3><p class="mut small" style="margin-top:-4px">Positive: company cash they hold. Negative: they spent their own money and Hipzone owes them.</p>${workerCash().map(row).join('')}${ownerCash().length?`<h3>Owners</h3><p class="mut small" style="margin-top:-4px">Owner loan. Negative: Hipzone owes the owner and repays it later. Positive: the owner holds company money.</p>${ownerCash().map(row).join('')}`:''}<h3>Group companies</h3><p class="mut small" style="margin-top:-4px">Positive: they owe Hipzone. Negative: Hipzone owes them.</p>${GROUPCOS.map(row).join('')}${[['loan','Loans & investors','What Hipzone still owes on each loan or investment.'],['capital','Partner capital','Money partners put in as ownership, not to be repaid.'],['asset','Fixed assets','Vehicles, tools, computers, furniture and deposits at cost.']].map(([k,h,d])=>{const r=books(k);return r.length?`<h3>${h}</h3><p class="mut small" style="margin-top:-4px">${d}</p>${r.map(([a,l,p])=>row([a,l+(+p.monthly?' · '+inr(p.monthly)+'/month':'')])).join('')}`:''}).join('')}`};
 V.ledger=a=>{$('#title').textContent='Ledger';const isBank=a.startsWith('bank:');
  const arr=pAll('txns').filter(t=>t.lines.some(l=>l.a===a)).sort((x,y)=>(x.date||'').localeCompare(y.date||'')||(x.createdAt||0)-(y.createdAt||0));
  let run=0,cl=0;const rows=arr.map(t=>{const amt=t.lines.filter(l=>l.a===a).reduce((s,l)=>s+l.dr-l.cr,0);run+=amt;const c=!!(t.cleared&&t.cleared[a.replace(':','_')]);if(c)cl+=amt;return{t,amt,run,c}}).reverse();
@@ -792,18 +796,18 @@ V.accrep=()=>{$('#title').textContent='Accounts reports';const b=balances();
  const months=[];const d=new Date();for(let k=11;k>=0;k--){const x=new Date(d.getFullYear(),d.getMonth()-k,1);months.push(x.getFullYear()+'-'+pad(x.getMonth()+1))}
  const pl=months.map(m=>{let inc=0,exp=0,go=0,gi=0;const cat={};for(const t of A.txns.values()){if((t.date||'').slice(0,7)!==m||t.type==='opening')continue;for(const l of t.lines){if(l.a.startsWith('inc:'))inc+=l.cr-l.dr;if(l.a.startsWith('exp:')){exp+=l.dr-l.cr;cat[l.a.slice(4)]=(cat[l.a.slice(4)]||0)+l.dr-l.cr}if(l.a==='gst:out')go+=l.cr-l.dr;if(l.a==='gst:in')gi+=l.dr-l.cr}}return{m,inc,exp,net:inc-exp,go,gi,cat}}).filter(r=>r.inc||r.exp||r.go||r.gi);
  const ecats={};for(const r of pl)for(const [c,v] of Object.entries(r.cat))ecats[c]=(ecats[c]||0)+v;const em=Math.max(1,...Object.values(ecats));
- const asset=(BANKS.concat(staffCash()).reduce((s,[a])=>s+(b[a]||0),0));const recv=Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v>0).reduce((s,[,v])=>s+v,0);
+ const asset=(BANKS.concat(workerCash()).reduce((s,[a])=>s+(b[a]||0),0));const ownHold=ownerCash().reduce((s,[a])=>s+Math.max(b[a]||0,0),0),ownLoan=ownerCash().reduce((s,[a])=>s+Math.max(-(b[a]||0),0),0);const recv=Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v>0).reduce((s,[,v])=>s+v,0);
  const adv=-Object.entries(b).filter(([a,v])=>a.startsWith('cust:')&&v<0).reduce((s,[,v])=>s+v,0);const co=GROUPCOS.reduce((s,[a])=>s+(b[a]||0),0);
  const stock=b['stock']||0,gin=b['gst:in']||0,gout=-(b['gst:out']||0),pay=-sumPrefix('vend:'),sal=-sumPrefix('emp:');
  const fa=sumPrefix('fa:'),loans=-sumPrefix('loan:'),cap=-sumPrefix('cap:');
- const totA=asset+recv+stock+gin+fa+(co>0?co:0),totL=pay+sal+gout+adv+loans+(co<0?-co:0);
+ const totA=asset+recv+stock+gin+fa+(co>0?co:0)+ownHold,totL=pay+sal+gout+adv+loans+(co<0?-co:0)+ownLoan;
  const profit=-(sumPrefix('inc:')+sumPrefix('exp:'));const openEq=-(b['open']||0);
  const row=(l,v,bold)=>`<tr><td>${bold?'<b>':''}${esc(l)}${bold?'</b>':''}</td><td class="r">${bold?'<b>':''}${inr(v)}${bold?'</b>':''}</td></tr>`;
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts reports</h2>
  <h3>Profit and loss by month</h3><div class="card scroll"><table><thead><tr><th>Month</th><th class="r">Income</th><th class="r">Expenses</th><th class="r">Profit</th><th class="r">GST out</th><th class="r">GST in</th><th class="r">Net GST</th></tr></thead><tbody>${pl.map(r=>`<tr><td>${esc(r.m)}</td><td class="r">${inr(r.inc)}</td><td class="r">${inr(r.exp)}</td><td class="r"><b style="color:${r.net<0?'var(--red)':'var(--grn)'}">${inr(r.net)}</b></td><td class="r">${inr(r.go)}</td><td class="r">${inr(r.gi)}</td><td class="r">${inr(r.go-r.gi)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">No entries yet.</td></tr>'}</tbody></table></div>
  <h3>Where the money went (12 months)</h3><div class="card bars">${Object.entries(ecats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="bar" style="grid-template-columns:140px minmax(0,1fr) 90px"><span>${esc(c)}</span><i style="width:${v/em*100}%"></i><span class="r">${inr(v)}</span></div>`).join('')||'<p class="mut">No expenses yet.</p>'}</div>
- <h3>Balance sheet (today)</h3><div class="g2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"><div class="card"><table><tbody>${row('Bank and cash',asset)}${row('Customers to collect',recv)}${row('Stock',stock)}${row('GST input',gin)}${fa?row('Fixed assets',fa):''}${co>0?row('Group companies owe us',co):''}${row('Total assets',totA,1)}</tbody></table></div>
- <div class="card"><table><tbody>${row('Vendors to pay',pay)}${row('Salary due',sal)}${row('GST output',gout)}${row('Customer advances',adv)}${loans?row('Loans & investors',loans):''}${co<0?row('We owe group companies',-co):''}${row('Total liabilities',totL,1)}${cap?row('Partner capital',cap):''}${row('Opening equity',openEq)}${row('Profit since opening',profit)}${row('Net worth',totA-totL,1)}</tbody></table></div></div>
+ <h3>Balance sheet (today)</h3><div class="g2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px"><div class="card"><table><tbody>${row('Bank and cash',asset)}${row('Customers to collect',recv)}${row('Stock',stock)}${row('GST input',gin)}${fa?row('Fixed assets',fa):''}${co>0?row('Group companies owe us',co):''}${ownHold?row('Owners hold',ownHold):''}${row('Total assets',totA,1)}</tbody></table></div>
+ <div class="card"><table><tbody>${row('Vendors to pay',pay)}${row('Salary due',sal)}${row('GST output',gout)}${row('Customer advances',adv)}${loans?row('Loans & investors',loans):''}${ownLoan?row("Owners' loan (to repay)",ownLoan):''}${co<0?row('We owe group companies',-co):''}${row('Total liabilities',totL,1)}${cap?row('Partner capital',cap):''}${row('Opening equity',openEq)}${row('Profit since opening',profit)}${row('Net worth',totA-totL,1)}</tbody></table></div></div>
  <p class="mut small">Management figures from the app. GST returns and statutory accounts stay with the CA.</p>`};
 
 /* ---------- opening balances, lock, company ---------- */
@@ -980,7 +984,12 @@ function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):nul
  <div class="row2"><label class="f">Target date (house warming or install)<input id="pj_d" type="date" value="${esc(p?.target||'')}"></label><label class="f">Warranty<select id="pj_w"><option value="1"${(p?.warrantyYears||1)==1?' selected':''}>1 year</option><option value="2"${p?.warrantyYears==2?' selected':''}>2 years</option></select></label></div>
  ${p?`<label class="f">Installed / handed over on <span class="mut small">(starts the warranty)</span><input id="pj_h" type="date" value="${esc(p.handover||'')}"></label>`:''}
  <div class="f">Team on this project</div><div class="card" style="padding:6px 10px;background:var(--bg)">${fieldUsers().map(([e,u])=>`<label style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" data-tm="${esc(e)}" ${team.includes(e)?'checked':''} style="width:20px;min-height:20px">${esc(u.name||e)}${esc(roleTag(u))}</label>`).join('')}</div>
- <button class="pri" id="pj_go" style="width:100%;margin-top:10px">${p?'Save':'Create'}</button>`);
+ <button class="pri" id="pj_go" style="width:100%;margin-top:10px">${p?'Save':'Create'}</button>
+ ${p&&isAdmin()?'<button type="button" class="ghost" id="pj_del" style="width:100%;margin-top:8px;color:var(--red)">Delete this project</button>':''}`);
+ const pdel=$('#pj_del');if(pdel)pdel.onclick=async()=>{const nt=pAll('txns').filter(x=>x.project===p.id).length,nv=[...(W.visits?.values()||[])].filter(x=>x.project===p.id).length,nk=[...(W.tickets?.values()||[])].filter(x=>x.project===p.id).length;
+  if(nt||nv||nk){toast(`Cannot delete: it has ${[nt&&nt+' money entries',nv&&nv+' jobs',nk&&nk+' tickets'].filter(Boolean).join(', ')}. Remove those first.`);return}
+  if(!confirm(`Delete ${p.code||''} ${p.name||''}? This cannot be undone.`))return;
+  try{await fs.collection('projects').doc(p.id).delete();if(LOCAL){A.projects.delete(p.id);A.ver++}closeSheet();toast('Project deleted');location.hash='projects'}catch(err){toast('Could not delete: '+(err.message||err))}};
  const vx=()=>{const v=$('#pj_v'),x=$('#pj_vx');if(v&&x){const g=+$('#pj_g').value,a=+v.value||0;x.textContent=a?`Before GST ${inr(a/(1+g/100))} · GST ${inr(a-a/(1+g/100))}`:''}};
  if($('#pj_v')){$('#pj_v').oninput=vx;$('#pj_g').onchange=vx;vx()}
  // Most customers have one project: the project name follows the customer name until unticked.
@@ -1806,6 +1815,12 @@ document.addEventListener('click',e=>{if(e.target.id==='push_on')pushEnable();if
 /* ================= quick log sheet ================= */
 function openSheet(html){$('#sheet').innerHTML='<div class="grab"></div>'+html;$('#ov').classList.add('on')}
 function closeSheet(){$('#ov').classList.remove('on');$('#sheet').innerHTML=''}
+// One tap = one save. A second tap on a sheet's main button is ignored while the first is saving.
+// The button frees again when a message shows (e.g. a missing field), or after 12 seconds.
+const unbusy=()=>document.querySelectorAll('#sheet button.pri[data-busy]').forEach(b=>{delete b.dataset.busy;b.style.opacity=''});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#sheet button.pri');if(!b)return;
+ if(b.dataset.busy){e.stopImmediatePropagation();e.preventDefault();return}
+ b.dataset.busy=1;b.style.opacity=.55;setTimeout(()=>{if(b.isConnected){delete b.dataset.busy;b.style.opacity=''}},12000)},true);
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});
 addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 function logSheet(id){const l=S.leads.get(id);if(!l)return;let sel=null;
@@ -1917,7 +1932,8 @@ $('#view').addEventListener('input',e=>{if(e.target.id==='q'){S.f.q=e.target.val
 $('#view').addEventListener('change',async e=>{const t=e.target,f=t.dataset.f;
  if(t.dataset.clr){const a=decodeURIComponent(route().slice(7)).replace(':','_');await saveDoc('txns',t.dataset.clr,{cleared:{[a]:t.checked}});if(LOCAL){const x=A.txns.get(t.dataset.clr);x.cleared={...(x.cleared||{}),[a]:t.checked};A.ver++}return}
  if(t.dataset.sal){await saveDoc('users',t.dataset.sal,{salary:+t.value||0});toast('Saved');return}
- if(t.dataset.acc){await saveDoc('users',t.dataset.acc,{acc:t.checked});toast('Saved');return}if(f){S.f[f]=t.value;S.more=80;$('#list').innerHTML=leadsList();return}
+ if(t.dataset.acc){await saveDoc('users',t.dataset.acc,{acc:t.checked});toast('Saved');return}
+ if(t.dataset.own){await saveDoc('users',t.dataset.own,{owner:t.checked});if(LOCAL){const u=S.users.get(t.dataset.own);if(u)u.owner=t.checked}toast('Saved');return}if(f){S.f[f]=t.value;S.more=80;$('#list').innerHTML=leadsList();return}
  try{if(t.dataset.role){const em=t.dataset.role,old=S.users.get(em)?.role,nu=t.value;if(em===S.email&&old==='admin'&&nu!=='admin'){t.value=old;toast('You cannot remove your own Admin role. Ask the other Admin.');return}if(old===nu)return;if(!confirm(`Change ${S.users.get(em)?.name||em} from ${old} to ${nu}?`)){t.value=old;return}await fs.collection('users').doc(em).set({role:nu},{merge:true});toast('Saved')}
   if(t.dataset.name){await fs.collection('users').doc(t.dataset.name).set({name:t.value.trim()},{merge:true});toast('Saved')}}catch(err){toast('Could not save: '+(err.message||err))}});
 
