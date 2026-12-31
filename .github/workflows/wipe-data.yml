@@ -1,0 +1,27 @@
+name: Wipe ERP data (keeps leads, team, products, quotations, settings)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type WIPE to delete. A backup is saved to Firebase Storage first.'
+        required: true
+permissions:
+  contents: read
+  id-token: write
+concurrency: { group: firebase-deploy, cancel-in-progress: false }
+jobs:
+  wipe:
+    if: github.event.inputs.confirm == 'WIPE' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/368232533495/locations/global/workloadIdentityPools/github/providers/hipzone-erp
+          service_account: hz-deployer@hipzone-erp.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Backup, then wipe
+        run: |
+          cd ops && npm init -y >/dev/null && npm install firebase-admin@12 --no-audit --no-fund >/dev/null
+          node wipe.js
