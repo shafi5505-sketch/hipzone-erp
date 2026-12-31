@@ -502,7 +502,7 @@ function subAcc(){A.subs.forEach(u=>u&&u());A.subs=[];A.ready=false;subWork();
  const on=(c,fn,q)=>A.subs.push((q||fs.collection(c)).onSnapshot(sn=>{fn(sn);A.ver++;schedule()},err=>banner('Could not load '+c+': '+(err.message||err))));
  if(S.me?.role==='external'){on('projects',sn=>A.projects=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}])),fs.collection('projects').where('team','array-contains',S.email));on('meta',sn=>{const d=sn.docs.find(x=>x.id==='acc');A.meta=d?d.data():{}});A.ready=true;return}
  on('parties',sn=>A.parties=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}])));
- on('projects',sn=>A.projects=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}])));
+ on('projects',sn=>{A.projects=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}]));setTimeout(fixProjNames,1500)});
  on('products',sn=>A.items=new Map(sn.docs.map(d=>[d.id,prodToItem(d)])));
  on('meta',sn=>{const d=sn.docs.find(x=>x.id==='acc');A.meta=d?d.data():{}});
  const q=fin()?fs.collection('txns'):fs.collection('txns').where('who','array-contains',S.email);
@@ -897,7 +897,7 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
   if(!c){c=fs.collection('parties').doc().id;const oc=obContact(r),pd={name:nm,phone:ph,kind:'customer',state:'Kerala',address:place,createdAt:Date.now(),imported:'customer-db',...(oc.length?{contacts:oc}:{}),...(chk?{phoneCheck:true,note:'Check phone number'}:{})};await saveDoc('parties',c,pd);if(LOCAL)A.parties.set(c,{id:c,...pd})}
   if(pAll('projects').some(x=>x.cust===c&&x.status!=='Cancelled'&&(x.site||'').toLowerCase()===place.toLowerCase())){skip++;continue}
   const co=careBy(r['C/o']),stt=siteT(r['Site type']);
-  if(ongo){const pid=fs.collection('projects').doc().id,pdoc={code:nextProj(),name:sys,type:'quick',cust:c,custName:nm,custPhone:ph,site:place,siteType:stt,careOf:co,status:'Ongoing',stage:'Installation',stageAt:today(),start:date,warrantyYears:1,team:[],by:S.email,createdAt:Date.now(),opening:true,importRef:'customer-db'};
+  if(ongo){const pid=fs.collection('projects').doc().id,pdoc={code:nextProj(),name:projNm(nm,place),systems:sys,type:'quick',cust:c,custName:nm,custPhone:ph,site:place,siteType:stt,careOf:co,status:'Ongoing',stage:'Installation',stageAt:today(),start:date,warrantyYears:1,team:[],by:S.email,createdAt:Date.now(),opening:true,importRef:'customer-db'};
    await saveDoc('projects',pid,pdoc);if(LOCAL)A.projects.set(pid,{...pdoc,id:pid});exN++;n++;msg.textContent='Saving… '+n;continue}
   if(await existingProject({cust:c,custName:nm,custPhone:ph,site:place,systems:sys,installedOn:xlDate(r['Installed on']),warrantyYears:num(r['Warranty years'])||1,careOf:co,siteType:stt,warrantyNote:wst||'Not known',phoneCheck:chk,importRef:'customer-db',...(wst==='Under warranty'&&!xlDate(r['Installed on'])?{stage:'Warranty'}:{})})){exN++;n++;msg.textContent='Saving… '+n}}
  for(const r of (d.lead||[])){const nm=String(r['Name']).trim();if(!nm)continue;const ph=digits(r['Phone']);
@@ -960,7 +960,7 @@ V.projects=()=>{$('#title').textContent='Projects';const f=S.pf||'Active',q=(S.p
  ${f==='Stuck'?'<p class="mut small">Active work with nothing scheduled next, or quick jobs sitting in one stage for over 14 days.</p>':''}
  <div id="plist">${arr.map(p=>{const nv=nextVisit(p.id),c=custOf(p),fg=fin()?projFig(p.id):null;
   return `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#project=${esc(p.id)}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(projName(p.id))}</b>${chip(pStage(p),'s-Qualified')}</div>
-  <div class="small mut">${esc(c.name)} · ${esc(p.existing?'Existing installation':PTYPE[pType(p)])}${p.careOf?' · C/o '+esc(uname(p.careOf).split(' ')[0]):''} · ${stageDays(p)}d in stage${p.target?' · target '+esc(fdate(p.target)):''}</div>
+  <div class="small mut">${esc(c.name)}${p.systems&&p.systems!=='Existing installation'?' · '+esc(p.systems):''} · ${esc(p.existing?'Existing installation':PTYPE[pType(p)])}${p.careOf?' · C/o '+esc(uname(p.careOf).split(' ')[0]):''} · ${stageDays(p)}d in stage${p.target?' · target '+esc(fdate(p.target)):''}</div>
   <div class="small" style="margin-top:4px">${nv?`Next: <b>${esc(fdate(nv.date))}</b> ${esc(nv.purpose||VKINDS[nv.kind]||'')}`:'<span style="color:var(--red);font-weight:600">Nothing scheduled</span>'}${fg?` · Margin ${inr(fg.margin)}`:''}</div></a>`}).join('')||'<div class="card empty">Nothing here.</div>'}</div>`;
  const np=$('#newproj');if(np)np.onclick=()=>projSheet();const pco=$('#pco');if(pco)pco.onchange=()=>{S.pco=pco.value;render(true)};
  $('#pq').oninput=e=>{S.pq=e.target.value;const k=e.target.selectionStart;V.projects();const i=$('#pq');i.focus();i.setSelectionRange(k,k)}};
@@ -1462,8 +1462,18 @@ async function ensureParty(sel){if(!sel)return'';if(sel.party)return sel.party;c
 
 /* A past customer's system becomes a project so service history, warranty and the customer page work */
 function warrantyStage(h,wy){if(!h)return'Closed';const d=new Date(h+'T00:00');d.setFullYear(d.getFullYear()+(+wy||1));return ymd(d)>=today()?'Warranty':'Closed'}
+// One-time fix for projects imported before 31 Dec: they were named after the system ("cctv").
+// Renames them to the customer name and place, keeping the system in "systems". Admins only, runs once.
+let projFixDone=false;
+async function fixProjNames(){if(projFixDone||LOCAL||!isAdmin())return;const todo=pAll('projects').filter(p=>p.importRef==='customer-db'&&!p.systems&&p.custName);projFixDone=true;if(!todo.length)return;
+ try{for(let i=0;i<todo.length;i+=400){const bt=fs.batch();for(const p of todo.slice(i,i+400))bt.set(fs.collection('projects').doc(p.id),{name:projNm(p.custName,p.site),systems:p.name||'Existing installation'},{merge:true});await bt.commit()}
+  toast(`Renamed ${todo.length} imported projects to the customer name`)}catch(e){projFixDone=false;console.warn('fixProjNames',e)}}
+// Imported customers: the project is named after the customer (and place), the systems are kept separately.
+const projNm=(nm,place)=>{nm=String(nm||'').trim();place=String(place||'').trim();if(!nm)return place||'Existing installation';
+ // Skip the place when the customer's name already has it ("Rajeesh Wayanad" + "Wayanad").
+ return place&&!nm.toLowerCase().includes(place.toLowerCase())?nm+', '+place:nm};
 async function existingProject(o){const id=fs.collection('projects').doc().id,h=o.installedOn?String(o.installedOn).slice(0,10):'',wy=+o.warrantyYears||1;
- const doc={code:nextProj(),name:o.systems||'Existing installation',type:'quick',existing:true,cust:o.cust,custName:o.custName||'',custPhone:o.custPhone||'',site:o.site||'',
+ const doc={code:nextProj(),name:projNm(o.custName,o.site),...(o.systems?{systems:o.systems}:{}),type:'quick',existing:true,cust:o.cust,custName:o.custName||'',custPhone:o.custPhone||'',site:o.site||'',
   status:'Completed',stage:warrantyStage(h,wy),stageAt:today(),start:h||today(),handover:h,warrantyYears:wy,team:[],by:S.email,createdAt:Date.now(),
   ...(o.careOf?{careOf:o.careOf}:{}),...(o.siteType?{siteType:o.siteType}:{}),...(o.warrantyNote?{warrantyNote:o.warrantyNote}:{}),...(o.phoneCheck?{phoneCheck:true}:{}),...(o.importRef?{importRef:o.importRef}:{}),...(o.stage?{stage:o.stage}:{})};
  if(!await saveDoc('projects',id,doc))return'';if(LOCAL)A.projects.set(id,{...doc,id});return id}
