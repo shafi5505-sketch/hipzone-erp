@@ -78,7 +78,9 @@ const TX={
  prep:['നിങ്ങളുടെ പേജ് തയ്യാറാക്കുന്നു. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും നോക്കുക, അല്ലെങ്കിൽ WhatsApp ചെയ്യുക.','Your page is being prepared. Please try again in a little while, or WhatsApp us.'],
  exp:['ഈ ലിങ്ക് ശരിയല്ല. Hipzone-നോട് പുതിയ ലിങ്ക് ചോദിക്കുക.','This link has expired or is not valid. Please ask Hipzone for a new link.'],
  net:['തുറക്കാൻ പറ്റിയില്ല. ഇന്റർനെറ്റ് നോക്കി വീണ്ടും ശ്രമിക്കുക.','Could not load. Check your internet and try again.'],
- again:['വീണ്ടും ശ്രമിക്കുക','Please try again']};
+ again:['വീണ്ടും ശ്രമിക്കുക','Please try again'],
+ tno:['നിങ്ങളുടെ പരാതി നമ്പർ','Your complaint number'],tnoS:['ഈ നമ്പർ സൂക്ഷിക്കുക. ഇത് വെച്ച് പരാതിയുടെ സ്ഥിതി ഈ പേജിൽ നോക്കാം.','Keep this number. You can follow your complaint on this page.'],
+ newC:['പുതിയ പരാതി','New complaint']};
 const T=k=>(TX[k]||[k,k])[LANG==='ml'?0:1];
 const ST={Completed:'പൂർത്തിയായി',Resolved:'പരിഹരിച്ചു',Closed:'അടച്ചു',Open:'തുറന്നത്',Assigned:'ടീമിനെ ഏൽപ്പിച്ചു','In progress':'പണി നടക്കുന്നു',Planned:'നിശ്ചയിച്ചു',Scheduled:'നിശ്ചയിച്ചു','Sent to company':'കമ്പനിക്ക് അയച്ചു','Given to customer':'തിരികെ നൽകി'};
 const stx=s=>LANG==='ml'&&ST[s]?ST[s]:s;
@@ -119,6 +121,12 @@ async function upMedia(k,folder,rid){const out=[],list=[...(VOICE[k]?[VOICE[k]]:
  return{media:out,failed}}
 const hasAny=(k,t)=>t.length>=5||VOICE[k]||(MED[k]&&MED[k].length);
 const clearK=k=>{VOICE[k]=null;MED[k]=[];drawVoice(k);drawMed(k)};
+const tkNo=id=>'HZ-'+id.replace(/[^A-Za-z0-9]/g,'').slice(0,6).toUpperCase();
+async function makeTicket(k,base){const ref=db.collection('tickets').doc(),up=await upMedia(k,base.token||base.authPhone,ref.id),no=tkNo(ref.id),now=Date.now();
+ const t={no,party:'',custName:'Customer',phone:'',issue:'',cat:'Other',source:'Customer page',bill:'Check first',priority:'Medium',status:'Open',project:'',site:'',createdAt:now,by:'customer',
+  log:[{t:now,by:'customer',text:'Raised by the customer on the customer page'+(up.media.length?' with '+up.media.length+' attachment(s)':'')}],...base,...(up.media.length?{media:up.media}:{})};
+ await ref.set(t);return{no,failed:up.failed,t}}
+function showTicket(k,no){const b=$('#cs_'+k);if(!b)return;b.insertAdjacentHTML('beforebegin',`<div class="card" style="text-align:center;border:2px solid var(--grn);background:#eef8f2;margin:8px 0"><div class="small">${T('tno')}</div><div style="font-size:26px;font-weight:800;letter-spacing:1px;margin:4px 0">${esc(no)}</div><div class="small mut">${T('done')}<br>${T('tnoS')}</div></div>`);b.textContent=T('newC');b.disabled=false;b.dataset.again=1}
 async function send(d,k){const ref=db.collection('portalReq').doc();let up={media:[],failed:0};if(k)up=await upMedia(k,tok,ref.id);
  await ref.set({token:tok,createdAt:Date.now(),...d,...(up.media.length?{media:up.media}:{})});return up}
 function complaintCard(k,extra){return `<div class="card"><b style="font-size:18px">${T('cT')}</b>${extra||''}${voiceBox(k)}${mediaBox(k)}
@@ -144,7 +152,11 @@ function draw(){REDRAW=draw;const rate=(location.hash.match(/rate=([\w-]+)/)||[]
  let stars=0;const st=$('#st');if(st)st.onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;stars=+b.dataset.s;st.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.s<=stars))};
  const rs=$('#rs');if(rs)rs.onclick=async()=>{if(!stars){alert(T('tapStars'));return}rs.disabled=true;try{await send({kind:'rating',job:rate,stars,comment:$('#rc').value.trim().slice(0,1000)});sessionStorage.setItem('r'+rate,1);history.replaceState(null,'',location.pathname+location.search);draw();
   $('#thanks').innerHTML=`<div class="card" style="text-align:center"><b>${T('thanks')}</b>${D.review?`<p class="small mut">${T('gAsk')}</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">${T('gBtn')}</a>`:''}</div>`}catch(e){alert(T('again'));rs.disabled=false}};
- $('#cs_k').onclick=()=>doSend('k',t=>send({kind:'complaint',text:(t||(VOICE.k?'(voice message)':'(see attached)')).slice(0,1500),phone:$('#cp').value.replace(/\D/g,'').slice(0,13)},'k'))}
+ $('#cs_k').onclick=()=>{if($('#cs_k').dataset.again){draw();return}
+  doSend('k',async t=>{const issue=(t||(VOICE.k?'(voice message)':'(see attached)')).slice(0,1500),cb=$('#cp').value.replace(/\D/g,'').slice(0,13);
+   try{const r=await makeTicket('k',{token:tok,party:D.party||'',custName:String(D.name||'Customer').slice(0,80),phone:cb,issue});
+    D.tickets=[{no:r.no,status:'Open',issue,date:new Date().toISOString().slice(0,10),cat:'Other'},...D.tickets];setTimeout(()=>showTicket('k',r.no),0);return r}
+   catch(e){console.log('ticket',e);return send({kind:'complaint',text:issue,phone:cb},'k')}})}}
 const CC=[['91','India +91'],['971','UAE +971'],['974','Qatar +974'],['966','Saudi +966'],['968','Oman +968'],['965','Kuwait +965'],['973','Bahrain +973']];
 const msg=k=>{REDRAW=()=>msg(k);setHead(T('welcome'));$('#m').innerHTML=`<div class="card">${T(k)}</div>`};
 async function openPage(t){tok=t;const s=await db.collection('portal').doc(t).get();if(!s.exists){msg('prep');return false}
@@ -176,8 +188,10 @@ function unknown(ph){REDRAW=()=>unknown(ph);setHead(T('welcome'));
  $('#m').innerHTML=complaintCard('u',`<p class="small" style="margin:6px 0 4px"><b>${T('nf')}${esc(ph)}</b></p><p class="small mut" style="margin:0 0 8px">${T('nfS')}</p><input id="un" placeholder="${esc(T('name'))}"><input id="up" placeholder="${esc(T('place'))}">`)+
  `<p class="small mut" style="text-align:center"><a href="#" id="so">${T('outTry')}</a></p>`;
  $('#so').onclick=async e=>{e.preventDefault();await au.signOut()};
- $('#cs_u').onclick=()=>{const n=$('#un').value.trim();if(!n){alert(T('nameReq'));return}
-  doSend('u',async t=>{const ref=db.collection('portalReq').doc(),up=await upMedia('u',ph,ref.id);
+ $('#cs_u').onclick=()=>{if($('#cs_u').dataset.again){unknown(ph);return}const n=$('#un').value.trim();if(!n){alert(T('nameReq'));return}
+  doSend('u',async t=>{const issue=(t||(VOICE.u?'(voice message)':'(see attached)')).slice(0,1500);
+   try{const r=await makeTicket('u',{authPhone:ph,custName:n.slice(0,80),place:$('#up').value.trim().slice(0,120),phone:ph.replace(/\D/g,''),issue});setTimeout(()=>showTicket('u',r.no),0);return r}catch(e){console.log('ticket',e)}
+   const ref=db.collection('portalReq').doc(),up=await upMedia('u',ph,ref.id);
    await ref.set({kind:'complaint',authPhone:ph,name:n.slice(0,80),place:$('#up').value.trim().slice(0,120),text:(t||(VOICE.u?'(voice message)':'(see attached)')).slice(0,1500),createdAt:Date.now(),...(up.media.length?{media:up.media}:{})});return up})}}
 (async()=>{setHead(T('welcome'));if(!window.firebase||!window.FIREBASE_CONFIG){msg('net');return}
  // own app instance so this login never touches a staff login on the same phone

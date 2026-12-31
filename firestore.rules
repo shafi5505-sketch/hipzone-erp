@@ -102,8 +102,25 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     // Support tickets
+    // A complaint raised by the customer on the customer page becomes a ticket straight away
+    function custTicket() {
+      let d = request.resource.data;
+      let portalDoc = /databases/$(database)/documents/portal/$(d.get('token', '-'));
+      return d.source == 'Customer page' && d.status == 'Open' && d.by == 'customer'
+        && d.keys().hasOnly(['no', 'party', 'token', 'authPhone', 'custName', 'phone', 'place', 'issue', 'cat', 'source', 'bill', 'priority', 'status', 'project', 'site', 'media', 'createdAt', 'by', 'log'])
+        && d.no is string && d.no.size() <= 12 && d.issue is string && d.issue.size() <= 1500
+        && d.custName is string && d.custName.size() <= 80 && d.project == '' && d.bill == 'Check first'
+        && (!('media' in d) || (d.media is list && d.media.size() <= 6))
+        && d.log is list && d.log.size() == 1
+        && (
+          ('token' in d && d.token is string && exists(portalDoc) && d.party == get(portalDoc).data.get('party', ''))
+          || (!('token' in d) && request.auth != null && request.auth.token.phone_number != null
+              && d.authPhone == request.auth.token.phone_number && d.party == '')
+        );
+    }
     match /tickets/{id} {
-      allow read, create, update: if internal();
+      allow read, update: if internal();
+      allow create: if internal() || custTicket();
       allow delete: if isAdmin();
     }
     // Leave: staff apply for themselves; managers and accounts approve

@@ -1321,14 +1321,16 @@ function autoBill(x){const b=$('#tk_b');if(!b)return;const w=wState(x),v=w==='am
  let n=$('#tk_wn');if(!n){b.insertAdjacentHTML('afterend','<p class="small mut" id="tk_wn" style="margin:-6px 0 10px"></p>');n=$('#tk_wn')}n.textContent=x?wLabel(x)+'. Billing set to '+v+', change it if needed.':''}
 const tOpen=t=>!['Resolved','Closed'].includes(t.status);
 const tJobs=id=>[...W.visits.values()].filter(v=>v.ticket===id&&v.status!=='cancelled');
-function nextTicketNo(){let m=0;for(const t of W.tickets.values()){const n=parseInt(String(t.no||'').replace(/\D/g,''));if(n>m)m=n}return 'TKT-'+String(m+1).padStart(4,'0')}
+function nextTicketNo(){let m=0;for(const t of W.tickets.values()){if(!/^TKT/i.test(t.no||''))continue;const n=parseInt(String(t.no||'').replace(/\D/g,''));if(n>m)m=n}return 'TKT-'+String(m+1).padStart(4,'0')}
 const ageTxt=ms=>{const h=Math.floor((Date.now()-ms)/36e5);return h<24?h+'h':Math.floor(h/24)+'d'};
 const workHdr=cur=>`<div class="chips" style="display:flex;gap:6px;margin-bottom:10px">${[['jobs','Jobs'],['tickets','Tickets'],['rma','Warranty'],['projects','Projects']].map(([h,l])=>`<a href="#${h}" style="text-decoration:none"><button class="${h===cur?'on':''}">${l}</button></a>`).join('')}</div>`;
 
 const _subWork1=subWork;
 subWork=function(){_subWork1();if(isExt())return;
  const on=(q,k)=>W.subs.push(q.onSnapshot(sn=>{W[k]=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}]));A.ver++;schedule()},err=>banner('Could not load '+k+': '+(err.message||err))));
- on(fs.collection('tickets'),'tickets');
+ W.subs.push(fs.collection('tickets').onSnapshot(sn=>{W.tickets=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}]));A.ver++;schedule();
+  let add=[];try{add=sn.docChanges().filter(ch=>ch.type==='added').map(ch=>({...ch.doc.data(),id:ch.doc.id}))}catch(e){}if(LOCAL&&!add.length)add=[...W.tickets.values()];
+  if(!(sn.metadata&&sn.metadata.hasPendingWrites))add.forEach(t=>{if(t.source==='Customer page'&&t.by==='customer'&&!t._seen&&(!t.party||!t.project))custTicketIn(t)})},err=>banner('Could not load tickets: '+(err.message||err))));
  on(isMgr()||fin()?fs.collection('leaves'):fs.collection('leaves').where('email','==',S.email),'leaves')};
 
 /* ---------- tickets ---------- */
@@ -1398,6 +1400,7 @@ V.ticket=id=>{const t=W.tickets.get(id);$('#title').textContent=t?.no||'Ticket';
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button>
  <div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h2 style="margin:0">${esc(t.custName)}</h2><div class="small mut">${esc(t.no)} · ${esc(t.source||'')} · ${tOpen(t)?ageTxt(t.createdAt)+' open':esc(t.status)}</div><div style="margin-top:6px">${chip(t.status,t.status==='Open'?'s-Lost':t.status==='Resolved'||t.status==='Closed'?'s-Won':'s-Qualified')} ${chip(t.bill)} ${t.priority?chip(t.priority,t.priority==='Urgent'||t.priority==='High'?'s-Lost':''):''}</div></div>
  <div style="display:flex;gap:8px">${t.phone?`<a class="ic call" href="tel:+${esc(intl(t.phone))}" aria-label="Call">${ICON.call}</a><a class="ic wa" target="_blank" rel="noopener" href="https://wa.me/${esc(intl(t.phone))}?text=${encodeURIComponent(`Hipzone Automation: your support ticket ${t.no} is registered. Our team will contact you shortly.`)}" aria-label="WhatsApp">${ICON.wa}</a>`:''}</div></div></div>
+ ${!t.party&&(t.authPhone||t.source==='Customer page')?`<div class="card" style="border-left:4px solid var(--red)"><b>New number from the customer page</b><div class="small">${esc(t.custName||'')} · ${esc(t.authPhone||t.phone||'')}${t.place?' · '+esc(t.place):''} (verified by OTP)</div><button class="pri" style="margin-top:8px;width:100%" data-tkcust="${esc(t.id)}">Add as customer</button></div>`:''}
  <div class="card"><dl><dt>Problem</dt><dd>${esc(t.issue)}${mediaHtml(t.media)}</dd><dt>System</dt><dd>${esc(t.cat)}</dd>${t.site?`<dt>Site</dt><dd>${esc(t.site)}</dd>`:''}${t.project?`<dt>Project</dt><dd><a href="#project=${esc(t.project)}">${esc(projName(t.project))}</a></dd>`:''}<dt>Opened</dt><dd>${esc(uname(t.by))} · ${esc(fwhen(t.createdAt))}</dd>${t.resolvedAt?`<dt>Resolved</dt><dd>${esc(fwhen(t.resolvedAt))}</dd>`:''}</dl></div>
  <h3>Jobs on this ticket</h3>${js.map(vRow).join('')||'<div class="card empty">No job yet.</div>'}
  ${canPM()&&tOpen(t)?`<button class="pri" id="tk_job" style="width:100%;margin-bottom:10px">+ Assign a job for this ticket</button>`:''}
@@ -1616,12 +1619,22 @@ async function syncPortal(pid){try{const p=A.parties.get(pid);if(!p||p.kind!=='c
  const tks=[...W.tickets.values()].filter(t=>t.party===pid).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,30).map(t=>({no:t.no,date:ymd(new Date(t.createdAt||0)),issue:t.issue,status:t.status,cat:t.cat}));
  const prj=pAll('projects').filter(x=>x.cust===pid&&x.status!=='Cancelled').map(x=>{const wy=+x.warrantyYears||1,h=x.handover||'';let wu='';if(h){const d=new Date(h+'T00:00');d.setFullYear(d.getFullYear()+wy);wu=ymd(d)}return{name:x.name||'',stage:pStage(x),handover:h,warrantyUntil:wu,visits:[...W.visits.values()].filter(v=>v.project===x.id&&v.status==='done').length}});
  const rma=[...W.rma.values()].filter(r=>r.party===pid).map(r=>({no:r.no,item:r.item,status:r.status,sentOn:r.sentOn||'',expectedOn:r.expectedOn||''}));
- await saveDoc('portal',ptok(p),{name:p.name,jobs,tickets:tks,projects:prj,rma,review:A.meta.reviewUrl||'',support:A.meta.supportPhone||'917012566008',updated:Date.now()});
+ await saveDoc('portal',ptok(p),{party:p.id,name:p.name,jobs,tickets:tks,projects:prj,rma,review:A.meta.reviewUrl||'',support:A.meta.supportPhone||'917012566008',updated:Date.now()});
  await syncPhone(p.phone);if(p.phone2)await syncPhone(p.phone2)}catch(e){console.log('portal sync',e)}}
 /* phone index for OTP login on the common customer link: portalPhone/{+91…} -> which customer pages that number may open */
 async function syncPhone(ph){const k=e164(ph);if(!k)return;const list=pAll('parties').filter(x=>x.kind==='customer'&&(e164(x.phone)===k||e164(x.phone2)===k)).map(x=>({t:ptok(x),name:x.name}));
  await saveDoc('portalPhone',k,{list,updated:Date.now()})}
 /* Admin/manager: keep every customer's page ready so the common link works for all (runs at most every 12 hours, in the background) */
+async function custTicketIn(t){if(!A.ready&&!pAll('parties').length)return;let pid=t.party;
+ if(!pid&&t.token){pid=pAll('parties').find(p=>ptok(p)===t.token)?.id||''}
+ if(!pid&&t.authPhone){pid=pAll('parties').find(p=>p.kind==='customer'&&(e164(p.phone)===t.authPhone||e164(p.phone2)===t.authPhone))?.id||''}
+ const p=pid&&A.parties.get(pid);if(p&&!t.party){const pj=pAll('projects').filter(x=>x.cust===pid&&x.status!=='Cancelled').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0];
+  await saveDoc('tickets',t.id,{party:pid,custName:p.name,phone:t.phone||p.phone||'',...(pj&&!t.project?{project:pj.id,site:pj.site||''}:{})})}
+ if(p)portalSoon(pid)}
+async function ticketAddCust(id){const t=W.tickets.get(id);if(!t)return;const ph=digits(t.authPhone||t.phone).replace(/^91(?=\d{10}$)/,'');
+ const ex=pAll('parties').find(x=>x.kind==='customer'&&ph&&e164(x.phone)===e164(ph));const pid=ex?ex.id:await ensureParty({name:t.custName||'Customer '+ph.slice(-4),phone:ph});const p=A.parties.get(pid);
+ let pj=pAll('projects').find(x=>x.cust===pid&&x.status!=='Cancelled');if(!pj&&p){const nid=await existingProject({cust:pid,custName:p.name,custPhone:p.phone,site:t.place||'',systems:'Existing installation',careOf:S.email,warrantyNote:'Not known'});pj=nid&&(A.projects.get(nid)||{id:nid,site:t.place||''})}
+ await saveDoc('tickets',id,{party:pid,custName:p?.name||t.custName,phone:ph,...(pj?{project:pj.id,site:pj.site||t.place||''}:{}),log:[...(t.log||[]),{t:Date.now(),by:S.email,text:'Added as a customer'}]});toast('Customer added');portalSoon(pid);render(true)}
 async function portalSyncAll(force){if(LOCAL&&!force)return;if(!(fin()||isMgr()))return;let last=0;try{last=+localStorage.getItem('hzPortalAll')||0}catch(e){}
  if(!force&&Date.now()-last<12*3600e3)return;
  const cs=pAll('parties').filter(x=>x.kind==='customer'&&x.phone);
@@ -1790,6 +1803,7 @@ $('#view').addEventListener('click',e=>{const t=e.target;
   const rest=[];for(const l of pr.qitems){const k=l.it||normName(l.name);const used=Math.min(done[k]||0,l.qty);done[k]=(done[k]||0)-used;const q=r2(l.qty-used);if(q>0)rest.push({d:l.name,q,r:l.rate,g:l.gst,it:l.it||''})}
   if(!rest.length){toast('Everything in this quotation is already invoiced');return}
   S.prefill={project:pr.id,party:pr.cust,invItems:rest,quoteId:pr.quoteId||''};location.hash='entry=invoice';return}
+ const tkc=t.closest('[data-tkcust]');if(tkc){tkc.disabled=true;ticketAddCust(tkc.dataset.tkcust);return}
  const sr=t.closest('[data-sdrc]');if(sr){const v=W.visits.get(sr.dataset.sdrc);S.prefill={visit:v.id,project:v.project,party:v.party,svc:!v.project,amt:v.pay?.amt};location.hash='entry=receipt';return}
  const sdd=t.closest('[data-sddt]');if(sdd){const v=W.visits.get(sdd.dataset.sddt);const d=prompt('New date the customer will pay (YYYY-MM-DD)',addDays(today(),3));if(d&&/^\d{4}-\d{2}-\d{2}$/.test(d)){saveDoc('visits',v.id,{pay:{...v.pay,due:d}}).then(()=>render(true))}return}
  const sdx=t.closest('[data-sdx]');if(sdx){const v=W.visits.get(sdx.dataset.sdx);if(confirm('Remove from the to-collect list? Use this only if no money is due.')){saveDoc('visits',v.id,{pay:{...v.pay,cleared:true,clearedBy:S.email}}).then(()=>render(true))}return}
