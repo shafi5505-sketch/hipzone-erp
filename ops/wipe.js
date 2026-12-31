@@ -1,7 +1,7 @@
 // One-off reset of ERP data before the opening import.
 // 1) Saves a full copy of Firestore to the private Storage bucket (backups/).
 // 2) Deletes only the collections listed in WIPE. Stops if the backup fails.
-// Kept: leads, users, pushTokens, products, quotations, meta (settings), and every
+// Kept: leads, users, pushTokens, products, quotations, meta (settings, lock date), and every
 // collection not listed below (the quotation tool's data included).
 const admin = require('firebase-admin');
 admin.initializeApp({ projectId: 'hipzone-erp', storageBucket: 'hipzone-erp.firebasestorage.app' });
@@ -40,8 +40,11 @@ async function dump(col) {
     await db.recursiveDelete(db.collection(c));
     console.log('wiped', c, counts[c]);
   }
-  // Opening entries are dated in the past, so remove any books lock date.
-  await db.collection('meta').doc('acc').set({ lockDate: admin.firestore.FieldValue.delete() }, { merge: true });
+  // Customer-page uploads only (portal/...). Quotation, product and stock photos are kept.
+  const bucket = admin.storage().bucket();
+  const [pf] = await bucket.getFiles({ prefix: 'portal/' });
+  await bucket.deleteFiles({ prefix: 'portal/', force: true });
+  console.log('deleted customer-page files:', pf.length);
 
   const after = {};
   for (const c of await db.listCollections()) after[c.id] = (await c.count().get()).data().count;
