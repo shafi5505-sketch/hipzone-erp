@@ -13,6 +13,8 @@ service cloud.firestore {
     // Accounts access: admins, plus anyone ticked "Accounts access" in Team
     function internal() { return isStaff() && me().role != 'external'; }
     function fin() { return isStaff() && (me().role == 'admin' || me().get('acc', false) == true); }
+    // Scheduler / tech support tick in Team: schedules, edits and cancels jobs
+    function sched() { return isStaff() && me().role != 'external' && me().get('sched', false) == true; }
 
     match /users/{email} {
       allow read: if isStaff();
@@ -86,10 +88,10 @@ service cloud.firestore {
     // Field work: visits, inspections and meetings
     match /visits/{id} {
       allow read: if internal() || (isStaff() && myEmail() in resource.data.get('who', []));
-      allow create: if fin() || seesAll()
+      allow create: if fin() || seesAll() || sched()
         // sales can raise a site visit request from CRM; a manager assigns it
         || (internal() && request.resource.data.status == 'request' && request.resource.data.by == myEmail());
-      allow update: if fin() || seesAll() || (isStaff() && myEmail() in resource.data.get('who', []))
+      allow update: if fin() || seesAll() || sched() || (isStaff() && myEmail() in resource.data.get('who', []))
         || (internal() && resource.data.status == 'request' && resource.data.by == myEmail()
             && request.resource.data.status in ['request', 'cancelled'] && request.resource.data.by == myEmail());
       allow delete: if fin() || seesAll();
@@ -133,7 +135,7 @@ service cloud.firestore {
     }
     // Leave: staff apply for themselves; managers and accounts approve
     match /leaves/{id} {
-      allow read: if fin() || seesAll() || (internal() && resource.data.email == myEmail());
+      allow read: if fin() || seesAll() || sched() || (internal() && resource.data.email == myEmail());
       allow create: if internal() && request.resource.data.email == myEmail()
         && (request.resource.data.status == 'Pending' || isAdmin());
       allow update: if fin() || seesAll();

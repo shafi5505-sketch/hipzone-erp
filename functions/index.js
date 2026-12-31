@@ -14,6 +14,8 @@ async function staff() {
   return sn.docs.map(d => ({ email: d.id, ...d.data() })).filter(u => u.active !== false && u.role !== 'external');
 }
 const managers = list => list.filter(u => u.role === 'admin' || u.role === 'manager').map(u => u.email);
+// Managers plus whoever has the Scheduler / tech support tick (new tickets and site visit requests)
+const schedulers = list => [...new Set([...managers(list), ...list.filter(u => u.sched === true && u.role !== 'external').map(u => u.email)])];
 
 // Send one notification to every phone/browser registered for these people.
 async function notify(emails, title, body, hash) {
@@ -52,7 +54,7 @@ exports.jobAssigned = onDocumentCreated('visits/{id}', async e => {
   const v = e.data && e.data.data(); if (!v) return;
   if (v.status === 'request') {
     const list = await staff();
-    await notify(managers(list).filter(x => x !== v.by), 'Site visit to assign', [v.custName, v.date, v.site].filter(Boolean).join(' · '), 'jobs');
+    await notify(schedulers(list).filter(x => x !== v.by), 'Site visit to assign', [v.custName, v.date, v.site].filter(Boolean).join(' · '), 'jobs');
     return;
   }
   const who = (v.who || []).filter(x => x !== v.by);
@@ -76,7 +78,7 @@ exports.jobChanged = onDocumentUpdated('visits/{id}', async e => {
 exports.ticketCreated = onDocumentCreated('tickets/{id}', async e => {
   const t = e.data && e.data.data(); if (!t) return;
   const list = await staff();
-  await notify(managers(list).filter(x => x !== t.by), 'New ticket ' + (t.no || ''), [t.custName || t.name, t.issue || t.title || t.text].filter(Boolean).join(' · '), 'ticket=' + e.params.id);
+  await notify(schedulers(list).filter(x => x !== t.by), 'New ticket ' + (t.no || ''), [t.custName || t.name, t.issue || t.title || t.text].filter(Boolean).join(' · '), 'ticket=' + e.params.id);
 });
 
 // Customer page: complaints, and low ratings
