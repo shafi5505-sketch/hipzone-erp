@@ -516,7 +516,7 @@ async function post(t,quiet){
 const _pq=new Map();function portalSoon(id){clearTimeout(_pq.get(id));_pq.set(id,setTimeout(()=>{_pq.delete(id);syncPortal(id)},2500))}
 async function saveDoc(c,id,data){try{await fs.collection(c).doc(id).set(data,{merge:true});
  // a customer added or their phone changed: make their OTP page right away
- if(c==='parties'&&(data.kind==='customer'||'phone' in data||'phone2' in data||'name' in data))portalSoon(id);return true}catch(e){toast('Could not save: '+(e.message||e));return false}}
+ if(c==='parties'&&(data.kind==='customer'||'phone' in data||'phone2' in data||'name' in data||'contacts' in data))portalSoon(id);return true}catch(e){toast('Could not save: '+(e.message||e));return false}}
 function nextNo(prefix,type,key='no'){const y=new Date().getFullYear(),p=`${prefix}-${y}-`;let m=0;for(const t of A.txns.values())if(t.type===type&&String(t[key]||'').startsWith(p))m=Math.max(m,parseInt(String(t[key]).slice(p.length))||0);return p+String(m+1).padStart(3,'0')}
 function nextProj(){const y=new Date().getFullYear(),p=`PRJ-${y}-`;let m=0;for(const x of A.projects.values())if(String(x.code||'').startsWith(p))m=Math.max(m,parseInt(x.code.slice(p.length))||0);return p+String(m+1).padStart(3,'0')}
 
@@ -556,6 +556,24 @@ V.money=()=>{$('#title').textContent='Money';
  <div class="card" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${[['accounts','Accounts & bank reconciliation'],['projects','Projects'],['parties=customer','Customers'],['parties=vendor','Vendors'],['items','Inventory'],['payroll','Salary'],['accrep','Reports'],['analytics','Analysis'],['accset','Opening balances & lock']].map(([h,l])=>`<a href="#${h}" style="padding:12px;border-radius:10px;background:var(--bg);text-decoration:none;color:var(--ink);font-weight:600">${l}</a>`).join('')}</div>
  <h3>Recent entries</h3>${txList(recent)}`};
 function jobPaid(id){return pAll('txns').filter(t=>t.type==='receipt'&&t.visit===id).reduce((s,t)=>s+(+t.amt||0),0)}
+function leadContacts(lid){const l=lid&&S.leads?.get?.(lid);return l&&digits(l.phone2).length>=8?{contacts:[{name:'',rel:'Other',phone:digits(l.phone2),login:true}]}:{}}
+const RELS=['Brother','Sister','Father','Mother','Wife','Husband','Son','Daughter','Relative','Caretaker','Driver','Manager','Other'];
+function contactsHtml(pid){const c=A.parties.get(pid);const L=(c?.contacts||[]).filter(x=>x.phone);if(!L.length)return'';
+ return `<div class="card small"><b>Other contacts · നാട്ടിലെ നമ്പർ</b>${L.map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px"><div><b>${esc(x.name||'')}</b>${x.rel?' <span class="mut">('+esc(x.rel)+')</span>':''}<div class="mut">+${esc(intl(x.phone))}</div></div><div style="display:flex;gap:6px"><a class="ic call" href="tel:+${esc(intl(x.phone))}" aria-label="Call">${ICON.call}</a><a class="ic wa" href="https://wa.me/${esc(intl(x.phone))}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICON.wa}</a></div></div>`).join('')}</div>`}
+function custEdit(pid){const c=A.parties.get(pid);if(!c)return;const L=[...(c.contacts||[])];while(L.length<3)L.push({name:'',rel:'',phone:'',login:true});
+ openSheet(`<h3>Edit customer</h3><label class="f">Name *<input id="ce_n" value="${esc(c.name||'')}"></label>
+ <label class="f">Main phone (with country code for Gulf) *<input id="ce_p" type="tel" value="${esc(c.phone?intl(c.phone):'')}" placeholder="919847012345 or 971501234567"></label>
+ <label class="f">Address / place<input id="ce_a" value="${esc(c.address||'')}"></label>
+ <div class="f" style="margin-top:6px">Other contacts · നാട്ടിലെ നമ്പർ (optional)</div>
+ ${L.slice(0,3).map((x,i)=>`<div class="card" style="background:var(--bg);padding:8px;margin-bottom:6px"><div class="row2"><input id="ce_cn${i}" placeholder="Name" value="${esc(x.name||'')}"><select id="ce_cr${i}"><option value="">Relation</option>${RELS.map(r=>`<option${r===x.rel?' selected':''}>${r}</option>`).join('')}</select></div>
+  <input id="ce_cp${i}" type="tel" placeholder="Phone with country code" value="${esc(x.phone?intl(x.phone):'')}" style="margin-top:6px"><label class="small" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="ce_cl${i}" ${x.login!==false?'checked':''} style="width:18px;min-height:18px">Can log in to the customer page</label></div>`).join('')}
+ <button class="pri" id="ce_go" style="width:100%">Save</button>`);
+ const P=v=>{const d=digits(v).replace(/^0+/,'');return d.length===12&&d.startsWith('91')?d.slice(2):d};
+ $('#ce_go').onclick=async()=>{const n=$('#ce_n').value.trim(),ph=P($('#ce_p').value);if(!n||ph.length<8){toast('Name and a valid phone are needed');return}
+  const cs=[0,1,2].map(i=>({name:$('#ce_cn'+i).value.trim(),rel:$('#ce_cr'+i).value,phone:P($('#ce_cp'+i).value),login:$('#ce_cl'+i).checked})).filter(x=>x.phone.length>=8);
+  const old=[c.phone,...(c.contacts||[]).map(x=>x.phone)];
+  if(await saveDoc('parties',pid,{name:n,phone:ph,address:$('#ce_a').value.trim(),contacts:cs,editedBy:S.email,editedAt:Date.now()})){if(LOCAL)Object.assign(c,{name:n,phone:ph,address:$('#ce_a').value.trim(),contacts:cs});
+   for(const o of old)if(o)setTimeout(()=>syncPhone(o),3000);closeSheet();toast('Saved');render(true)}}}
 function payFree(v){const T=v.ticket&&W.tickets?.get(v.ticket);return T?.bill==='Warranty'||T?.bill==='AMC'}
 function siteDues(){const rc=new Set(pAll('txns').filter(t=>t.type==='receipt'&&t.visit).map(t=>t.visit));
  return [...W.visits.values()].filter(v=>v.status==='done'&&v.pay&&['pending','collected'].includes(v.pay.st)&&!v.pay.cleared&&!rc.has(v.id)).sort((a,b)=>(a.pay.due||a.date||'').localeCompare(b.pay.due||b.date||''))}
@@ -714,10 +732,11 @@ function custFig(cid){const pj=new Set(pAll('projects').filter(p=>p.cust===cid).
   if(t.type==='receipt'){rec+=t.amt;if(t.svc)svcInc+=t.amt}if(t.type==='opening'&&t.recv)rec+=t.recv}
  for(const id of pj){const pr=A.projects.get(id),pf=projFig(id);if(!pf.inv&&pr?.status==='Completed')inv+=+pr.value||0}
  return{arr,pj,inv,rec,cost,svcInc,warr,travel,margin:inv-cost}}
-V.party=id=>{setTimeout(()=>{const b=$('#cp_link');if(b)b.onclick=()=>sharePortal(id)},0);const c=A.parties.get(id);$('#title').textContent='Customer';if(!c){$('#view').innerHTML='<button class="back" data-back>‹ Back</button><div class="card empty">Loading…</div>';return}
+V.party=id=>{setTimeout(()=>{const b=$('#cp_link');if(b)b.onclick=()=>sharePortal(id);const e=$('#cp_edit');if(e)e.onclick=()=>custEdit(id)},0);const c=A.parties.get(id);$('#title').textContent='Customer';if(!c){$('#view').innerHTML='<button class="back" data-back>‹ Back</button><div class="card empty">Loading…</div>';return}
  const f=custFig(id),b=bal('cust:'+id),arr=f.arr.sort((a,b)=>(b.date||'').localeCompare(a.date||'')),projs=pAll('projects').filter(p=>p.cust===id);
  const k=(l,v,cls='')=>`<div class="kpi ${cls}"><b style="font-size:19px">${inr(v)}</b><span>${l}</span></div>`;
- $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="hero"><h2>${esc(c.name)}</h2><div class="mut">${esc(c.phone||'')}${c.phone?` · <a href="tel:+${esc(intl(c.phone))}">Call</a>`:''}</div></div>
+ $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="hero"><div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h2>${esc(c.name)}</h2><button class="ghost" id="cp_edit" style="padding:6px 12px">Edit</button></div><div class="mut">${c.phone?'+'+esc(intl(c.phone)):''}${c.phone?` · <a href="tel:+${esc(intl(c.phone))}">Call</a>`:''}${c.address?' · '+esc(c.address):''}</div></div>
+ ${contactsHtml(id)}
  <div class="kpis">${k('Billed (all time)',f.inv)}${k('Received',f.rec)}${k(b<0?'Advance held':'To collect',Math.abs(b),b>0?'red':'')}</div>
  <div class="kpis">${k('Total cost',f.cost)}${k('Margin',f.margin,f.margin<0?'red':'')}${k('Warranty cost',f.warr,f.warr?'red':'')}</div>
  <div class="card"><dl><dt>Paid service collected</dt><dd>${inr(f.svcInc)}</dd><dt>Travel / fuel spent</dt><dd>${inr(f.travel)}</dd><dt>Projects</dt><dd>${projs.length}</dd></dl><p class="small mut" style="margin-top:8px">Margin = invoiced income minus every cost booked to this customer or their projects. Payments not yet invoiced do not count as income until the GST invoice is raised.</p>
@@ -813,8 +832,8 @@ V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){$('#view').innerHTM
    $('#ob_go').onclick=()=>loadOpening()}catch(err){toast('Could not read the file: '+err.message)}}};
 const OBSEC=[
  {k:'acc',sh:'Bank & Cash',t:'Bank & cash balances',h:['Account','Balance (₹)','Notes']},
- {k:'cust',sh:'Customers',t:'Customers with money due (projects)',h:['Customer name','Phone','Place','Project name','Order value (₹)','Received so far (₹)','Status (Ongoing / Completed)','Installed on','Warranty years','C/o','Site type']},
- {k:'ex',sh:'Existing customers',t:'Existing customers (customer database)',h:['Owner of Lead','Name','Country Code','Phone No.','Address','Site','Projects Done (Asset)','Warranty status','Installed on','Warranty years','Status','Check number','Notes']},
+ {k:'cust',sh:'Customers',t:'Customers with money due (projects)',h:['Customer name','Phone','Place','Project name','Order value (₹)','Received so far (₹)','Status (Ongoing / Completed)','Installed on','Warranty years','C/o','Site type','Other contact name','Relation','Other contact phone']},
+ {k:'ex',sh:'Existing customers',t:'Existing customers (customer database)',h:['Owner of Lead','Name','Country Code','Phone No.','Address','Site','Projects Done (Asset)','Warranty status','Installed on','Warranty years','Status','Check number','Notes','Other contact name','Relation','Other contact phone']},
  {k:'lead',sh:'Leads',t:'Leads / enquiries',h:['Name','Phone','Place','Services','Source','Owner','Notes']},
  {k:'vend',sh:'Vendors',t:'Vendors (what we owe)',h:['Vendor name','Phone','GSTIN','Credit days','Amount we owe (₹)','Oldest bill due date']},
  {k:'sal',sh:'Salary due',t:'Salary pending',h:['Employee name','Monthly salary (₹)','Salary still due (₹)']},
@@ -835,6 +854,7 @@ const OBALIAS={'owner of lead':'C/o','owner':'C/o','c/o':'C/o','care of':'C/o','
  'phone no.':'Phone','phone no':'Phone','phone number':'Phone','mobile':'Phone','phone':'Phone','address':'Place','place':'Place','location':'Place','site':'Site type','site type':'Site type',
  'projects done (asset)':'Systems installed','projects done':'Systems installed','systems installed':'Systems installed','asset':'Systems installed','warenty status':'Warranty status','warrenty status':'Warranty status','warranty status':'Warranty status','warranty':'Warranty status'};
 function obRow(r){const o={};for(const [k,v] of Object.entries(r)){const n=String(k).trim().replace(/\s+/g,' '),a=OBALIAS[n.toLowerCase()]||n;if(o[a]===undefined||o[a]==='')o[a]=v}return o}
+function obContact(r){const ph=obPhone('',r['Other contact phone']).ph;return ph.length>=8?[{name:String(r['Other contact name']||'').trim().slice(0,60),rel:String(r['Relation']||'').trim(),phone:ph,login:true}]:[]}
 function obPhone(cc,p){let c=String(cc??'').replace(/\D/g,''),n=String(p??'').replace(/\D/g,'').replace(/^0+/,'');if(!n)return{ph:'',bad:true};
  if(c==='975')c='971';if(!c){if(n.length===10)c='91';else if(n.length>10)return{ph:n,bad:false};else c='91'}
  if(n.startsWith(c)&&n.length>10)n=n.slice(c.length);const L={'91':10,'971':9,'974':8,'965':8,'973':8,'966':9,'968':8}[c];
@@ -853,7 +873,7 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
   if(!p){p=fs.collection('parties').doc().id;await saveDoc('parties',p,{name:nm,phone:digits(r['Phone']),gstin:String(r['GSTIN']||''),creditDays:num(r['Credit days'])||30,kind:'vendor',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(p,{id:p,name:nm,kind:'vendor'})}
   const v=num(r['Amount we owe (₹)']);if(v&&has(x=>x==='vend:'+p)){skip++;continue}if(v)await P({party:p,due:xlDate(r['Oldest bill due date']),lines:[{a:'open',dr:v},{a:'vend:'+p,cr:v}]})}
  for(const r of d.cust){const nm=String(r['Customer name']).trim();if(!nm)continue;const ph=digits(r['Phone']);let c=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||x.name.toLowerCase()===nm.toLowerCase()))?.id;
-  if(!c){c=fs.collection('parties').doc().id;await saveDoc('parties',c,{name:nm,phone:ph,kind:'customer',state:'Kerala',createdAt:Date.now()});if(LOCAL)A.parties.set(c,{id:c,name:nm,kind:'customer'})}
+  if(!c){c=fs.collection('parties').doc().id;const oc=obContact(r);await saveDoc('parties',c,{name:nm,phone:ph,kind:'customer',state:'Kerala',createdAt:Date.now(),...(oc.length?{contacts:oc}:{})});if(LOCAL)A.parties.set(c,{id:c,name:nm,kind:'customer'})}
   const val=num(r['Order value (₹)']),rec=num(r['Received so far (₹)']),st=String(r['Status (Ongoing / Completed)']).toLowerCase().startsWith('c')?'Completed':'Ongoing';
   const inst=xlDate(r['Installed on']),wy=num(r['Warranty years'])||1;if(pAll('projects').some(x=>x.opening&&x.cust===c&&x.name===String(r['Project name']||nm))){skip++;continue}
   const pdoc={code:nextProj(),name:String(r['Project name']||nm),type:'quick',cust:c,custName:nm,custPhone:ph,site:String(r['Place']||'').trim(),careOf:careBy(r['C/o']),siteType:siteT(r['Site type']),value:val,status:st,start:inst||date,warrantyYears:wy,team:[],by:S.email,createdAt:Date.now(),opening:true,
@@ -864,7 +884,7 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
   const pp=obPhone(r['Country code'],r['Phone']),ph=pp.ph;
   const chk=/^y/i.test(String(r['Check number']||''))||pp.bad,ongo=/^o|progress/i.test(String(r['Status']||'')),w0=String(r['Warranty status']||'').trim(),wst=/expir/i.test(w0)?'Expired':/under|valid|active|^in/i.test(w0)?'Under warranty':w0;
   let c=pAll('parties').find(x=>x.kind==='customer'&&(ph?x.phone===ph:x.name.toLowerCase()===nm.toLowerCase()))?.id;
-  if(!c){c=fs.collection('parties').doc().id;const pd={name:nm,phone:ph,kind:'customer',state:'Kerala',address:place,createdAt:Date.now(),imported:'customer-db',...(chk?{phoneCheck:true,note:'Check phone number'}:{})};await saveDoc('parties',c,pd);if(LOCAL)A.parties.set(c,{id:c,...pd})}
+  if(!c){c=fs.collection('parties').doc().id;const oc=obContact(r),pd={name:nm,phone:ph,kind:'customer',state:'Kerala',address:place,createdAt:Date.now(),imported:'customer-db',...(oc.length?{contacts:oc}:{}),...(chk?{phoneCheck:true,note:'Check phone number'}:{})};await saveDoc('parties',c,pd);if(LOCAL)A.parties.set(c,{id:c,...pd})}
   if(pAll('projects').some(x=>x.cust===c&&x.status!=='Cancelled'&&(x.site||'').toLowerCase()===place.toLowerCase())){skip++;continue}
   const co=careBy(r['C/o']),stt=siteT(r['Site type']);
   if(ongo){const pid=fs.collection('projects').doc().id,pdoc={code:nextProj(),name:sys,type:'quick',cust:c,custName:nm,custPhone:ph,site:place,siteType:stt,careOf:co,status:'Ongoing',stage:'Installation',stageAt:today(),start:date,warrantyYears:1,team:[],by:S.email,createdAt:Date.now(),opening:true,importRef:'customer-db'};
@@ -988,7 +1008,7 @@ function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):nul
    if(!await saveDoc('projects',p.id,upd))return;await syncTeam(p.id,tm);await afterQuote(p.id,common.quote,tm);closeSheet();toast('Saved');return}
   const cn=$('#pj_c').value.trim();if(!cn){toast('Customer name needed');return}
   const ph=digits($('#pj_p').value);let cust=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||(prefill.leadId&&x.leadId===prefill.leadId)))?.id;
-  if(!cust){cust=fs.collection('parties').doc().id;await saveDoc('parties',cust,{name:cn,phone:ph,kind:'customer',state:'Kerala',leadId:prefill.leadId||'',createdAt:Date.now()});if(LOCAL)A.parties.set(cust,{id:cust,name:cn,phone:ph,kind:'customer'})}
+  if(!cust){cust=fs.collection('parties').doc().id;await saveDoc('parties',cust,{name:cn,phone:ph,kind:'customer',state:'Kerala',leadId:prefill.leadId||'',...leadContacts(prefill.leadId),createdAt:Date.now()});if(LOCAL)A.parties.set(cust,{id:cust,name:cn,phone:ph,kind:'customer'})}
   const id=fs.collection('projects').doc().id;
   if(!await saveDoc('projects',id,{...common,code:nextProj(),cust,custName:cn,custPhone:ph,status:'Ongoing',stage:PSTAGES[type][0],stageAt:today(),start:today(),lead:prefill.leadId||'',by:S.email,createdAt:Date.now()}))return;
   await afterQuote(id,common.quote,tm);
@@ -1278,7 +1298,7 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
   if(!sel&&!$('#jb_nn').value.trim()){toast('Choose or add the customer');return}if(!w.length){toast('Assign at least one person');return}
   $('#jb_go').disabled=true;let party=sel?.party||'';
   if(!party){const nm=sel?.name||$('#jb_nn').value.trim(),ph=sel?.phone||digits($('#jb_np').value);const ex=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||x.name.toLowerCase()===nm.toLowerCase()));
-   if(ex)party=ex.id;else{party=fs.collection('parties').doc().id;await saveDoc('parties',party,{name:nm,phone:ph,kind:'customer',state:'Kerala',leadId:sel?.lead||'',createdAt:Date.now()});if(LOCAL)A.parties.set(party,{id:party,name:nm,phone:ph,kind:'customer'})}
+   if(ex)party=ex.id;else{party=fs.collection('parties').doc().id;await saveDoc('parties',party,{name:nm,phone:ph,kind:'customer',state:'Kerala',leadId:sel?.lead||'',...leadContacts(sel?.lead),createdAt:Date.now()});if(LOCAL)A.parties.set(party,{id:party,name:nm,phone:ph,kind:'customer'})}
    sel={party,name:nm,phone:ph}}
   const pj=$('#jb_p').value,px=A.projects.get(pj),cat=$('#jb_c').value;
   const base={party,custName:sel.name,phone:sel.phone||'',project:pj,pcode:px?.code||'',pname:px?.name||'',title,purpose:title,cat,kind:cat==='Inspection'?'inspection':cat==='Meeting'?'meeting':'visit',priority:$('#jb_pr .on').dataset.v,est:+$('#jb_e').value||0,time:$('#jb_tm').value,site:$('#jb_s').value.trim(),map:normMap($('#jb_m').value),who:w,notes:$('#jb_n').value.trim(),...(tk?{ticket:tk.id,tno:tk.no}:{})};
@@ -1309,6 +1329,7 @@ V.job=id=>{clearInterval(jobTick);const v=W.visits.get(id);$('#title').textConte
  <dt>Location</dt><dd>${esc(v.site||'')}${v.map?` · <a href="${esc(v.map)}" target="_blank" rel="noopener">Directions</a>`:''}</dd><dt>Scheduled</dt><dd>${esc(fdate(v.date))} ${esc(v.time||'')}</dd>
  ${v.est?`<dt>Estimated</dt><dd>${v.est} hrs</dd>`:''}<dt>Assigned</dt><dd>${esc((v.who||[]).map(uname).join(', '))}</dd>${v.pname?`<dt>Project</dt><dd><a href="#project=${esc(v.project)}">${esc((v.pcode||'')+' '+v.pname)}</a></dd>`:''}
  ${v.notes?`<dt>Instructions</dt><dd>${esc(v.notes)}</dd>`:''}${v.acceptedBy?`<dt>Accepted</dt><dd>${esc(uname(v.acceptedBy))} · ${esc(fwhen(v.acceptedAt))}</dd>`:''}${v.declineNote?`<dt>Declined</dt><dd>${esc(uname(v.declinedBy))}: ${esc(v.declineNote)}</dd>`:''}</dl></div>
+ ${v.party&&!isExt()?contactsHtml(v.party):''}
  <div class="card" style="text-align:center"><div class="mut small">Time spent on site</div><div id="jb_clock" style="font-size:34px;font-weight:800;letter-spacing:1px">${fdur(spent(v))}</div>
  ${(v.segs||[]).length?`<div class="small mut">${v.segs.map(x=>new Date(x.s).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'})+' to '+(x.e?new Date(x.e).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'now')).join(' · ')}</div>`:''}
  ${dist!=null?`<div class="small" style="margin-top:4px;color:${dist>500?'var(--red)':'var(--grn)'}">Started ${dist<1000?dist+' m':(dist/1000).toFixed(1)+' km'} from the site pin</div>`:''}</div>
@@ -1413,7 +1434,7 @@ function custPicker(host,onPick,init){let sel=init||null;
  host.onclick=e=>{const p=e.target.closest('[data-cpi]');if(p){sel=res[+p.dataset.cpi];draw();return}const c=e.target.dataset.cp;if(c==='chg'){sel=null;draw()}if(c==='new'){host.querySelector('[data-cp=nc]').style.display='grid';host.querySelector('[data-cp=nn]').value=host.querySelector('[data-cp=q]').value;onPick({name:'',isNew:true})}};
  return{get:()=>sel||(host.querySelector('[data-cp=nn]')?.value.trim()?{name:host.querySelector('[data-cp=nn]').value.trim(),phone:digits(host.querySelector('[data-cp=np]').value)}:null)}}
 async function ensureParty(sel){if(!sel)return'';if(sel.party)return sel.party;const ex=pAll('parties').find(x=>x.kind==='customer'&&((sel.phone&&x.phone===sel.phone)||x.name.toLowerCase()===sel.name.toLowerCase()));if(ex)return ex.id;
- const id=fs.collection('parties').doc().id;await saveDoc('parties',id,{name:sel.name,phone:sel.phone||'',kind:'customer',state:'Kerala',leadId:sel.lead||'',createdAt:Date.now()});if(LOCAL)A.parties.set(id,{id,name:sel.name,phone:sel.phone||'',kind:'customer'});return id}
+ const id=fs.collection('parties').doc().id;await saveDoc('parties',id,{name:sel.name,phone:sel.phone||'',kind:'customer',state:'Kerala',leadId:sel.lead||'',...leadContacts(sel.lead),createdAt:Date.now()});if(LOCAL)A.parties.set(id,{id,name:sel.name,phone:sel.phone||'',kind:'customer'});return id}
 
 /* A past customer's system becomes a project so service history, warranty and the customer page work */
 function warrantyStage(h,wy){if(!h)return'Closed';const d=new Date(h+'T00:00');d.setFullYear(d.getFullYear()+(+wy||1));return ymd(d)>=today()?'Warranty':'Closed'}
@@ -1456,6 +1477,7 @@ V.ticket=id=>{const t=W.tickets.get(id);$('#title').textContent=t?.no||'Ticket';
  <div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h2 style="margin:0">${esc(t.custName)}</h2><div class="small mut">${esc(t.no)} · ${esc(t.source||'')} · ${tOpen(t)?ageTxt(t.createdAt)+' open':esc(t.status)}</div><div style="margin-top:6px">${chip(t.status,t.status==='Open'?'s-Lost':t.status==='Resolved'||t.status==='Closed'?'s-Won':'s-Qualified')} ${chip(t.bill)} ${t.priority?chip(t.priority,t.priority==='Urgent'||t.priority==='High'?'s-Lost':''):''}</div></div>
  <div style="display:flex;gap:8px">${t.phone?`<a class="ic call" href="tel:+${esc(intl(t.phone))}" aria-label="Call">${ICON.call}</a><a class="ic wa" target="_blank" rel="noopener" href="https://wa.me/${esc(intl(t.phone))}?text=${encodeURIComponent(`Hipzone Automation: your support ticket ${t.no} is registered. Our team will contact you shortly.`)}" aria-label="WhatsApp">${ICON.wa}</a>`:''}</div></div></div>
  ${!t.party&&(t.authPhone||t.source==='Customer page')?`<div class="card" style="border-left:4px solid var(--red)"><b>New number from the customer page</b><div class="small">${esc(t.custName||'')} · ${esc(t.authPhone||t.phone||'')}${t.place?' · '+esc(t.place):''} (verified by OTP)</div><button class="pri" style="margin-top:8px;width:100%" data-tkcust="${esc(t.id)}">Add as customer</button></div>`:''}
+ ${t.party?contactsHtml(t.party):''}
  <div class="card"><dl><dt>Problem</dt><dd>${esc(t.issue)}${mediaHtml(t.media)}</dd>${t.map?`<dt>Location</dt><dd><a href="${esc(t.map)}" target="_blank" rel="noopener">📍 Open in Maps</a> <span class="small mut">(sent by the customer)</span></dd>`:''}<dt>System</dt><dd>${esc(t.cat)}</dd>${t.site?`<dt>Site</dt><dd>${esc(t.site)}</dd>`:''}${t.project?`<dt>Project</dt><dd><a href="#project=${esc(t.project)}">${esc(projName(t.project))}</a></dd>`:''}<dt>Opened</dt><dd>${esc(uname(t.by))} · ${esc(fwhen(t.createdAt))}</dd>${t.resolvedAt?`<dt>Resolved</dt><dd>${esc(fwhen(t.resolvedAt))}</dd>`:''}</dl></div>
  <h3>Jobs on this ticket</h3>${js.map(vRow).join('')||'<div class="card empty">No job yet.</div>'}
  ${canPM()&&tOpen(t)?`<button class="pri" id="tk_job" style="width:100%;margin-bottom:10px">+ Assign a job for this ticket</button>`:''}
@@ -1675,9 +1697,9 @@ async function syncPortal(pid){try{const p=A.parties.get(pid);if(!p||p.kind!=='c
  const prj=pAll('projects').filter(x=>x.cust===pid&&x.status!=='Cancelled').map(x=>{const wy=+x.warrantyYears||1,h=x.handover||'';let wu='';if(h){const d=new Date(h+'T00:00');d.setFullYear(d.getFullYear()+wy);wu=ymd(d)}return{name:x.name||'',stage:pStage(x),handover:h,warrantyUntil:wu,visits:[...W.visits.values()].filter(v=>v.project===x.id&&v.status==='done').length}});
  const rma=[...W.rma.values()].filter(r=>r.party===pid).map(r=>({no:r.no,item:r.item,status:r.status,sentOn:r.sentOn||'',expectedOn:r.expectedOn||''}));
  await saveDoc('portal',ptok(p),{party:p.id,name:p.name,jobs,tickets:tks,projects:prj,rma,review:A.meta.reviewUrl||'',support:A.meta.supportPhone||'917012566008',updated:Date.now()});
- await syncPhone(p.phone);if(p.phone2)await syncPhone(p.phone2)}catch(e){console.log('portal sync',e)}}
+ await syncPhone(p.phone);if(p.phone2)await syncPhone(p.phone2);for(const y of p.contacts||[])if(y.phone&&y.login!==false)await syncPhone(y.phone)}catch(e){console.log('portal sync',e)}}
 /* phone index for OTP login on the common customer link: portalPhone/{+91…} -> which customer pages that number may open */
-async function syncPhone(ph){const k=e164(ph);if(!k)return;const list=pAll('parties').filter(x=>x.kind==='customer'&&(e164(x.phone)===k||e164(x.phone2)===k)).map(x=>({t:ptok(x),name:x.name}));
+async function syncPhone(ph){const k=e164(ph);if(!k)return;const list=pAll('parties').filter(x=>x.kind==='customer'&&(e164(x.phone)===k||e164(x.phone2)===k||(x.contacts||[]).some(y=>y.login!==false&&e164(y.phone)===k))).map(x=>({t:ptok(x),name:x.name}));
  await saveDoc('portalPhone',k,{list,updated:Date.now()})}
 /* Admin/manager: keep every customer's page ready so the common link works for all (runs at most every 12 hours, in the background) */
 async function custTicketIn(t){if(!A.ready&&!pAll('parties').length)return;let pid=t.party;
