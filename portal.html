@@ -29,7 +29,7 @@ header{position:relative}#lang{position:absolute;top:16px;right:14px;width:auto;
 .or{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;margin:4px 0}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .big{font-size:18px;padding:16px}
 </style></head><body>
-<header><img src="logo-light.png" alt="Hipzone Automation" onerror="this.style.display='none'"><button id="lang" type="button">English</button><h1 id="hi"></h1><p id="sub"></p></header>
+<header><img src="logo-light.png" alt="Hipzone Automation" onerror="this.style.display='none'"><h1 id="hi"></h1><p id="sub"></p></header>
 <main id="m"><p class="mut">Loading…</p></main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -38,8 +38,8 @@ header{position:relative}#lang{position:absolute;top:16px;right:14px;width:auto;
 <script src="firebase-config.js"></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let LANG='ml';try{LANG=localStorage.getItem('hzLang')||'ml'}catch(e){}
-const fd=d=>d?new Date(d+'T00:00').toLocaleDateString(LANG==='ml'?'ml-IN':'en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
+const LANG='mix';
+const fd=d=>d?new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
 const TX={
  sub:['നിങ്ങളുടെ Hipzone സർവീസ് പേജ്','Your Hipzone service page'],
  welcome:['സ്വാഗതം','Welcome'],hello:['നമസ്കാരം','Hello'],
@@ -80,13 +80,19 @@ const TX={
  net:['തുറക്കാൻ പറ്റിയില്ല. ഇന്റർനെറ്റ് നോക്കി വീണ്ടും ശ്രമിക്കുക.','Could not load. Check your internet and try again.'],
  again:['വീണ്ടും ശ്രമിക്കുക','Please try again'],
  tno:['നിങ്ങളുടെ പരാതി നമ്പർ','Your complaint number'],tnoS:['ഈ നമ്പർ സൂക്ഷിക്കുക. ഇത് വെച്ച് പരാതിയുടെ സ്ഥിതി ഈ പേജിൽ നോക്കാം.','Keep this number. You can follow your complaint on this page.'],
- newC:['പുതിയ പരാതി','New complaint']};
-const T=k=>(TX[k]||[k,k])[LANG==='ml'?0:1];
+ newC:['പുതിയ പരാതി','New complaint'],
+ loc:['📍 ലൊക്കേഷൻ അയക്കുക','📍 Share my location'],locOk:['ലൊക്കേഷൻ ചേർത്തു','Location added'],locWait:['ലൊക്കേഷൻ എടുക്കുന്നു…','Getting location…'],
+ locNo:['ലൊക്കേഷൻ കിട്ടിയില്ല. ഫോണിലെ Location ഓൺ ആക്കി "Allow" കൊടുക്കുക, അല്ലെങ്കിൽ സ്ഥലം എഴുതുക.','Could not get the location. Turn on Location and tap Allow, or type the place.'],
+ locS:['ടെക്നീഷ്യന് വഴി കണ്ടുപിടിക്കാൻ എളുപ്പമാകും','Helps our technician find you']};
+const LOC={};
+function locBox(k){const l=LOC[k];return `<button type="button" class="ghost" data-loc="${k}" id="lb_${k}" style="margin:2px 0 4px">${l?'✅ '+T('locOk')+' (±'+l.acc+' m)':T('loc')}</button><div class="small mut" style="text-align:center;margin-bottom:8px">${T('locS')}</div>`}
+const mapOf=k=>LOC[k]?`https://maps.google.com/?q=${LOC[k].lat},${LOC[k].lng}`:'';
+const T=k=>{const x=TX[k]||[k,k],en=x[1],ml=x[0];if(en.length>34||ml===en)return ml;const ic=(en.match(/^\P{L}+/u)||[''])[0];return en+' · '+(ic&&ml.startsWith(ic)?ml.slice(ic.length):ml)};
 const ST={Completed:'പൂർത്തിയായി',Resolved:'പരിഹരിച്ചു',Closed:'അടച്ചു',Open:'തുറന്നത്',Assigned:'ടീമിനെ ഏൽപ്പിച്ചു','In progress':'പണി നടക്കുന്നു',Planned:'നിശ്ചയിച്ചു',Scheduled:'നിശ്ചയിച്ചു','Sent to company':'കമ്പനിക്ക് അയച്ചു','Given to customer':'തിരികെ നൽകി'};
-const stx=s=>LANG==='ml'&&ST[s]?ST[s]:s;
+const stx=s=>ST[s]?s+' · '+ST[s]:s;
 let tok=new URLSearchParams(location.search).get('t')||'';let D=null,db=null,au=null,conf=null,REDRAW=null;
-function setHead(h){$('#hi').textContent=h;$('#sub').textContent=T('sub');$('#lang').textContent=LANG==='ml'?'English':'മലയാളം';document.documentElement.lang=LANG}
-$('#lang').onclick=()=>{LANG=LANG==='ml'?'en':'ml';try{localStorage.setItem('hzLang',LANG)}catch(e){}if(REDRAW)REDRAW()};
+function setHead(h){$('#hi').textContent=h;$('#sub').textContent='Your Hipzone service page · നിങ്ങളുടെ സർവീസ് പേജ്'}
+
 function cls(s){return /Completed|Resolved|Closed|Given to customer/.test(s)?'ok':/Rejected|Declined/.test(s)?'bad':'warn'}
 const SUP='917012566008',SUPT='70125 66008';
 const supLine=()=>`<p class="sup">${T('sup')}: <b>${SUPT}</b> · <a href="tel:+${SUP}">${T('call')}</a> · <a href="https://wa.me/${SUP}?text=${encodeURIComponent('Hi Hipzone, I need help'+(D&&D.name?' ('+D.name+')':''))}" target="_blank" rel="noopener">WhatsApp</a></p>`;
@@ -106,6 +112,9 @@ document.addEventListener('change',async e=>{const d=e.target.dataset||{};
  if(f.type.startsWith('video/')&&f.size>40e6){alert(T('bigV'));continue}
  const b=await shrink(f);MED[k].push({blob:b,type:b.type||f.type,label:f.type.startsWith('video')?'Video':'Photo'})}e.target.value='';drawMed(k)});
 document.addEventListener('click',async e=>{const x=e.target.closest('[data-mx]');if(x){const[k,i]=x.dataset.mx.split(':');MED[k].splice(+i,1);drawMed(k);return}
+ const lc=e.target.closest('[data-loc]');if(lc){const k=lc.dataset.loc;if(!navigator.geolocation){alert(T('locNo'));return}lc.textContent=T('locWait');lc.disabled=true;
+  navigator.geolocation.getCurrentPosition(p=>{LOC[k]={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy||0)};lc.disabled=false;lc.textContent='✅ '+T('locOk')+' (±'+LOC[k].acc+' m)'},
+   ()=>{lc.disabled=false;lc.textContent=T('loc');alert(T('locNo'))},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});return}
  const vx=e.target.closest('[data-vx]');if(vx){VOICE[vx.dataset.vx]=null;drawVoice(vx.dataset.vx);return}
  const r=e.target.closest('[data-mr]');if(!r)return;const k=r.dataset.mr;
  if(REC){REC.stop();return}
@@ -120,7 +129,7 @@ async function upMedia(k,folder,rid){const out=[],list=[...(VOICE[k]?[VOICE[k]]:
   try{await stor.ref(path).put(m.blob,{contentType:ty||'application/octet-stream'});out.push({p:path,t:ty.split('/')[0],s:m.blob.size})}catch(e){console.log('upload',e);failed++}}
  return{media:out,failed}}
 const hasAny=(k,t)=>t.length>=5||VOICE[k]||(MED[k]&&MED[k].length);
-const clearK=k=>{VOICE[k]=null;MED[k]=[];drawVoice(k);drawMed(k)};
+const clearK=k=>{VOICE[k]=null;MED[k]=[];LOC[k]=null;drawVoice(k);drawMed(k);const lb=$('#lb_'+k);if(lb)lb.textContent=T('loc')};
 const tkNo=id=>'HZ-'+id.replace(/[^A-Za-z0-9]/g,'').slice(0,6).toUpperCase();
 async function makeTicket(k,base){const ref=db.collection('tickets').doc(),up=await upMedia(k,base.token||base.authPhone,ref.id),no=tkNo(ref.id),now=Date.now();
  const t={no,party:'',custName:'Customer',phone:'',issue:'',cat:'Other',source:'Customer page',bill:'Check first',priority:'Medium',status:'Open',project:'',site:'',createdAt:now,by:'customer',
@@ -129,7 +138,7 @@ async function makeTicket(k,base){const ref=db.collection('tickets').doc(),up=aw
 function showTicket(k,no){const b=$('#cs_'+k);if(!b)return;b.insertAdjacentHTML('beforebegin',`<div class="card" style="text-align:center;border:2px solid var(--grn);background:#eef8f2;margin:8px 0"><div class="small">${T('tno')}</div><div style="font-size:26px;font-weight:800;letter-spacing:1px;margin:4px 0">${esc(no)}</div><div class="small mut">${T('done')}<br>${T('tnoS')}</div></div>`);b.textContent=T('newC');b.disabled=false;b.dataset.again=1}
 async function send(d,k){const ref=db.collection('portalReq').doc();let up={media:[],failed:0};if(k)up=await upMedia(k,tok,ref.id);
  await ref.set({token:tok,createdAt:Date.now(),...d,...(up.media.length?{media:up.media}:{})});return up}
-function complaintCard(k,extra){return `<div class="card"><b style="font-size:18px">${T('cT')}</b>${extra||''}${voiceBox(k)}${mediaBox(k)}
+function complaintCard(k,extra){return `<div class="card"><b style="font-size:18px">${T('cT')}</b>${extra||''}${voiceBox(k)}${mediaBox(k)}${locBox(k)}
  <textarea id="ct_${k}" rows="2" placeholder="${esc(T('typeP'))}"></textarea>${k==='k'?`<input id="cp" type="tel" placeholder="${esc(T('cb'))}">`:''}
  <button id="cs_${k}" class="big">${T('sendC')}</button>${supLine()}</div>`}
 async function doSend(k,fn){const b=$('#cs_'+k),t=$('#ct_'+k).value.trim();if(!hasAny(k,t)){alert(T('need'));return}
@@ -147,14 +156,14 @@ function draw(){REDRAW=draw;const rate=(location.hash.match(/rate=([\w-]+)/)||[]
  ${D.tickets.length?`<h2>${T('myC')}</h2>${D.tickets.map(t=>`<div class="card"><div class="row"><b>${esc(t.no)}</b><span class="chip ${cls(t.status)}">${esc(stx(t.status))}</span></div><div class="small">${esc(t.issue)}</div><div class="small mut">${esc(fd(t.date))} · ${esc(t.cat)}</div></div>`).join('')}`:''}
  ${D.jobs.length?`<h2>${T('hist')}</h2>${D.jobs.map(j=>`<div class="card"><div class="row"><b>${esc(fd(j.date))}</b><span class="chip ${cls(j.status)}">${esc(stx(j.status))}</span></div><div class="small">${esc(j.title)}</div>${j.who.length?`<div class="small mut">${T('team')}: ${esc(j.who.join(', '))}</div>`:''}${j.note?`<div class="small" style="margin-top:4px">${esc(j.note)}</div>`:''}${j.status==='Completed'&&!j.rated&&!sessionStorage.getItem('r'+j.id)?`<a href="#rate=${esc(j.id)}" class="small">${T('rateL')}</a>`:''}</div>`).join('')}`:''}
  ${D.review?`<div class="card" style="text-align:center"><b>${T('happy')}</b><p class="small mut">${T('happyS')}</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">${T('gBtn')}</a></div>`:''}
- <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai${au&&au.currentUser?` · <a href="#" id="so">${T('out')}</a>`:''}</p>`;
+ <p class="small mut" style="text-align:center">Hipzone Automation · India · UAE${au&&au.currentUser?` · <a href="#" id="so">${T('out')}</a>`:''}</p>`;
  const so=$('#so');if(so)so.onclick=async e=>{e.preventDefault();await au.signOut();location.href=location.pathname};
  let stars=0;const st=$('#st');if(st)st.onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;stars=+b.dataset.s;st.querySelectorAll('button').forEach(x=>x.classList.toggle('on',+x.dataset.s<=stars))};
  const rs=$('#rs');if(rs)rs.onclick=async()=>{if(!stars){alert(T('tapStars'));return}rs.disabled=true;try{await send({kind:'rating',job:rate,stars,comment:$('#rc').value.trim().slice(0,1000)});sessionStorage.setItem('r'+rate,1);history.replaceState(null,'',location.pathname+location.search);draw();
   $('#thanks').innerHTML=`<div class="card" style="text-align:center"><b>${T('thanks')}</b>${D.review?`<p class="small mut">${T('gAsk')}</p><a class="btn" href="${esc(D.review)}" target="_blank" rel="noopener">${T('gBtn')}</a>`:''}</div>`}catch(e){alert(T('again'));rs.disabled=false}};
  $('#cs_k').onclick=()=>{if($('#cs_k').dataset.again){draw();return}
   doSend('k',async t=>{const issue=(t||(VOICE.k?'(voice message)':'(see attached)')).slice(0,1500),cb=$('#cp').value.replace(/\D/g,'').slice(0,13);
-   try{const r=await makeTicket('k',{token:tok,party:D.party||'',custName:String(D.name||'Customer').slice(0,80),phone:cb,issue});
+   try{const r=await makeTicket('k',{token:tok,party:D.party||'',custName:String(D.name||'Customer').slice(0,80),phone:cb,issue,...(mapOf('k')?{map:mapOf('k')}:{})});
     D.tickets=[{no:r.no,status:'Open',issue,date:new Date().toISOString().slice(0,10),cat:'Other'},...D.tickets];setTimeout(()=>showTicket('k',r.no),0);return r}
    catch(e){console.log('ticket',e);return send({kind:'complaint',text:issue,phone:cb},'k')}})}}
 const CC=[['91','India +91'],['971','UAE +971'],['974','Qatar +974'],['966','Saudi +966'],['968','Oman +968'],['965','Kuwait +965'],['973','Bahrain +973']];
@@ -167,7 +176,7 @@ function loginForm(){REDRAW=loginForm;setHead(T('welcome'));
  <button id="sendc" class="big">${T('sendOtp')}</button><div id="rc"></div>
  <div id="cw" style="display:none;margin-top:10px"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${esc(T('code6'))}"><button id="ver" class="big">${T('verify')}</button><a href="#" id="again" class="small" style="display:block;text-align:center;margin-top:8px">${T('chg')}</a></div>
  <p class="small mut" id="err" style="color:var(--red)"></p></div>
- <p class="small mut" style="text-align:center">Hipzone Automation · Calicut · Dubai</p>`;
+ <p class="small mut" style="text-align:center">Hipzone Automation · India · UAE</p>`;
  const err=t=>{$('#err').textContent=t};let rv=null;
  $('#sendc').onclick=async()=>{err('');let n=$('#pn').value.replace(/\D/g,'').replace(/^0+/,'');const cc=$('#cc').value;if(n.startsWith(cc)&&n.length>10)n=n.slice(cc.length);
   if(n.length<7||n.length>11){err(T('badNum'));return}const ph='+'+cc+n;
@@ -190,7 +199,7 @@ function unknown(ph){REDRAW=()=>unknown(ph);setHead(T('welcome'));
  $('#so').onclick=async e=>{e.preventDefault();await au.signOut()};
  $('#cs_u').onclick=()=>{if($('#cs_u').dataset.again){unknown(ph);return}const n=$('#un').value.trim();if(!n){alert(T('nameReq'));return}
   doSend('u',async t=>{const issue=(t||(VOICE.u?'(voice message)':'(see attached)')).slice(0,1500);
-   try{const r=await makeTicket('u',{authPhone:ph,custName:n.slice(0,80),place:$('#up').value.trim().slice(0,120),phone:ph.replace(/\D/g,''),issue});setTimeout(()=>showTicket('u',r.no),0);return r}catch(e){console.log('ticket',e)}
+   try{const r=await makeTicket('u',{authPhone:ph,custName:n.slice(0,80),place:$('#up').value.trim().slice(0,120),phone:ph.replace(/\D/g,''),issue,...(mapOf('u')?{map:mapOf('u')}:{})});setTimeout(()=>showTicket('u',r.no),0);return r}catch(e){console.log('ticket',e)}
    const ref=db.collection('portalReq').doc(),up=await upMedia('u',ph,ref.id);
    await ref.set({kind:'complaint',authPhone:ph,name:n.slice(0,80),place:$('#up').value.trim().slice(0,120),text:(t||(VOICE.u?'(voice message)':'(see attached)')).slice(0,1500),createdAt:Date.now(),...(up.media.length?{media:up.media}:{})});return up})}}
 (async()=>{setHead(T('welcome'));if(!window.firebase||!window.FIREBASE_CONFIG){msg('net');return}

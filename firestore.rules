@@ -107,7 +107,8 @@ service cloud.firestore {
       let d = request.resource.data;
       let portalDoc = /databases/$(database)/documents/portal/$(d.get('token', '-'));
       return d.source == 'Customer page' && d.status == 'Open' && d.by == 'customer'
-        && d.keys().hasOnly(['no', 'party', 'token', 'authPhone', 'custName', 'phone', 'place', 'issue', 'cat', 'source', 'bill', 'priority', 'status', 'project', 'site', 'media', 'createdAt', 'by', 'log'])
+        && d.keys().hasOnly(['no', 'party', 'token', 'authPhone', 'custName', 'phone', 'place', 'issue', 'cat', 'source', 'bill', 'priority', 'status', 'project', 'site', 'media', 'map', 'createdAt', 'by', 'log'])
+        && (!('map' in d) || (d.map is string && d.map.size() <= 120 && d.map.matches('https://maps[.]google[.]com/.*')))
         && d.no is string && d.no.size() <= 12 && d.issue is string && d.issue.size() <= 1500
         && d.custName is string && d.custName.size() <= 80 && d.project == '' && d.bill == 'Check first'
         && (!('media' in d) || (d.media is list && d.media.size() <= 6))
