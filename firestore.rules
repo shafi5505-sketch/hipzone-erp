@@ -33,7 +33,9 @@ service cloud.firestore {
 
     // Accounts entries: finance sees all; others see only entries that involve them
     match /txns/{id} {
-      allow read: if fin() || (isStaff() && myEmail() in resource.data.who);
+      allow read: if fin() || (isStaff() && myEmail() in resource.data.who)
+        // schedulers see job and service money only (read only)
+        || (sched() && resource.data.get('field', false) == true);
       allow create: if fin() || (internal() && request.resource.data.by == myEmail()
                       && request.resource.data.type in ['receipt', 'expense', 'transfer']);
       allow update, delete: if fin();

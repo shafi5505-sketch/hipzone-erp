@@ -236,7 +236,7 @@ function render(force){const r=route();
  formOpen=false;
  if(r==='today'&&['technician','external'].includes(S.me.role))V.myday();else if(r==='today')V.today();else if(r==='leads')V.leads();else if(r==='add')V.form(null);
  else if(r.startsWith('edit='))V.form(r.slice(5));else if(r.startsWith('lead='))V.lead(r.slice(5));
- else if(r==='reports')V.reports();else if(r==='more')V.more();else if(r==='money')V.money();else if(r.startsWith('entry='))V.entry(r.slice(6));else if(r==='accounts')V.accounts();else if(r.startsWith('ledger='))V.ledger(decodeURIComponent(r.slice(7)));else if(r==='projects')V.projects();else if(r==='jobs')V.jobs();else if(r==='assign')V.assign();else if(r==='tickets')V.tickets();else if(r.startsWith('ticket='))V.ticket(r.slice(7));else if(r==='leave')V.leave();else if(r.startsWith('job='))V.job(r.slice(4));else if(r==='attendance')V.attendance();else if(r==='stdhours')V.stdhours();else if(r==='analytics')V.analytics();else if(r==='rma')V.rma();else if(r.startsWith('project='))V.project(r.slice(8));else if(r.startsWith('parties='))V.parties(r.slice(8));else if(r.startsWith('party='))V.party(r.slice(6));else if(r==='items')V.items();else if(r==='payroll')V.payroll();else if(r==='accrep')V.accrep();else if(r==='accset')V.accset();else if(r==='team')V.team();else if(r==='import')V.imp();else V.today();
+ else if(r==='reports')V.reports();else if(r==='more')V.more();else if(r==='money')V.money();else if(r.startsWith('entry='))V.entry(r.slice(6));else if(r==='accounts')V.accounts();else if(r.startsWith('ledger='))V.ledger(decodeURIComponent(r.slice(7)));else if(r==='projects')V.projects();else if(r==='jobs')V.jobs();else if(r==='assign')V.assign();else if(r==='tickets')V.tickets();else if(r.startsWith('ticket='))V.ticket(r.slice(7));else if(r==='leave')V.leave();else if(r.startsWith('job='))V.job(r.slice(4));else if(r==='attendance')V.attendance();else if(r==='stdhours')V.stdhours();else if(r==='fieldpay')V.fieldpay();else if(r==='analytics')V.analytics();else if(r==='rma')V.rma();else if(r.startsWith('project='))V.project(r.slice(8));else if(r.startsWith('parties='))V.parties(r.slice(8));else if(r.startsWith('party='))V.party(r.slice(6));else if(r==='items')V.items();else if(r==='payroll')V.payroll();else if(r==='accrep')V.accrep();else if(r==='accset')V.accset();else if(r==='team')V.team();else if(r==='import')V.imp();else V.today();
  if($('#punch_in')||$('#punch_out'))bindPunch();
  const ij=$('#idle_job');if(ij)ij.onclick=()=>jobSheet();
  if(!force)scrollTo(0,y)}
@@ -507,15 +507,18 @@ function subAcc(){A.subs.forEach(u=>u&&u());A.subs=[];A.ready=false;subWork();
  on('products',sn=>A.items=new Map(sn.docs.map(d=>[d.id,prodToItem(d)])));
  on('meta',sn=>{const d=sn.docs.find(x=>x.id==='acc');A.meta=d?d.data():{}});
  const q=fin()?fs.collection('txns'):fs.collection('txns').where('who','array-contains',S.email);
+ if(!fin()&&canSched()&&!W._ftxOn){W._ftxOn=1;W.ftx=new Map();fs.collection('txns').where('field','==',true).onSnapshot(sn=>{W.ftx=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}]));if(route()==='fieldpay')render()},e=>console.warn('field txns',e))}
  A.subs.push(q.onSnapshot(sn=>{A.txns=new Map(sn.docs.map(d=>[d.id,{...d.data(),id:d.id}]));A.ready=true;A.ver++;schedule()},err=>banner('Could not load accounts: '+(err.message||err))))}
 
+// Field money: receipts and expenses tied to a job or to service work. Schedulers can read only these.
+const isFieldTx=t=>(t.type==='receipt'&&!!(t.visit||t.svc))||(t.type==='expense'&&!!(t.visit||['warranty','paidsvc'].includes(t.for)));
 function whoOf(t){const w=new Set([S.email]);for(const l of t.lines)if(/^(cash|emp):/.test(l.a)&&l.a!=='cash:office')w.add(l.a.split(':').slice(1).join(':'));return [...w]}
 async function post(t,quiet){
  t.lines=t.lines.filter(l=>(+l.dr||0)||(+l.cr||0)).map(l=>({a:l.a,dr:r2(l.dr),cr:r2(l.cr)}));
  const dr=t.lines.reduce((s,l)=>s+l.dr,0),cr=t.lines.reduce((s,l)=>s+l.cr,0);
  if(!t.lines.length||Math.abs(dr-cr)>0.01){toast('Entry does not balance');return false}
  if(A.meta.lockDate&&t.date<=A.meta.lockDate&&t.type!=='opening'){toast('That month is locked (up to '+fdate(A.meta.lockDate)+')');return false}
- t.amt=r2(t.amtFix!=null?t.amtFix:dr);delete t.amtFix;t.by=S.email;t.who=whoOf(t);t.createdAt=Date.now();
+ t.amt=r2(t.amtFix!=null?t.amtFix:dr);delete t.amtFix;t.by=S.email;t.who=whoOf(t);t.createdAt=Date.now();if(isFieldTx(t))t.field=true;
  const id=fs.collection('txns').doc().id;
  try{await fs.collection('txns').doc(id).set(t);if(LOCAL){A.txns.set(id,{...t,id});A.ver++}if(!quiet)toast('Saved');return id}catch(e){toast('Could not save: '+(e.message||e));return false}}
 const _pq=new Map();function portalSoon(id){clearTimeout(_pq.get(id));_pq.set(id,setTimeout(()=>{_pq.delete(id);syncPortal(id)},2500))}
@@ -1332,6 +1335,34 @@ function bindPunch(){const i=$('#punch_in');if(i)i.onclick=()=>openSheet(`<h3>Pu
   $('#pu_go').onclick=async()=>{const kmv=$('#pu_km').value;if(kmv===''||+kmv<0){toast('Enter the total km for today (0 if none)');return}$('#pu_go').disabled=true;$('#pu_go').textContent='Saving…';const p=myPunch(),g=await getGeo();const pts=[...(p.pts||[]),...(g?[{t:Date.now(),k:'out',...g}]:[])];const d={out:{t:Date.now(),...(g||{})},kmDay:+kmv,pts};
    if(await saveDoc('punches',p.id,d)){if(LOCAL)Object.assign(p,d);closeSheet();toast('Punched out');render(true)}}}}
 
+V.fieldpay=()=>{$('#title').textContent='Field payments';if(!canSched()){location.hash='jobs';return}
+ const mo=S.fpMonth||today().slice(0,7),t=today(),TX=fin()?pAll('txns').filter(isFieldTx):[...(W.ftx?.values()||[])];
+ const rec=id=>TX.filter(x=>x.type==='receipt'&&x.visit===id).reduce((s,x)=>s+(+x.amt||0),0);
+ const pend=[...W.visits.values()].filter(v=>v.status==='done'&&v.pay?.st==='pending').map(v=>({v,left:Math.max(0,(+v.pay.amt||0)-Math.max(0,rec(v.id)-(+v.pay.paidBefore||0)))})).filter(x=>x.left>0).sort((a,b)=>(a.v.pay.due||'9').localeCompare(b.v.pay.due||'9'));
+ const colM=TX.filter(x=>x.type==='receipt'&&(x.date||'').startsWith(mo)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')),expM=TX.filter(x=>x.type==='expense'&&(x.date||'').startsWith(mo)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ const sum=a=>a.reduce((s,x)=>s+(+x.amt||0),0),pendT=pend.reduce((s,x)=>s+x.left,0),job=id=>W.visits.get(id);
+ const into=x=>accName((x.lines||[]).find(l=>l.dr>0)?.a||''),from=x=>accName((x.lines||[]).find(l=>l.cr>0)?.a||''),cust=x=>A.parties.get(x.party)?.name||job(x.visit)?.custName||'';
+ $('#view').innerHTML=`<a href="#jobs" class="small">‹ Jobs</a><h2>Field payments</h2>
+ <label class="f">Month<input type="month" id="fp_m" value="${esc(mo)}"></label>
+ <div class="kpis"><div class="kpi"><b style="font-size:19px">${inr(sum(colM))}</b><span>Collected</span></div><div class="kpi red"><b style="font-size:19px">${inr(pendT)}</b><span>Not received yet</span></div><div class="kpi"><b style="font-size:19px">${inr(sum(expM))}</b><span>Job & service expenses</span></div></div>
+ <h3>Not received yet · ${pend.length}</h3>${pend.length?pend.map(({v,left})=>{const od=v.pay.due&&v.pay.due<t,lg=(v.pay.log||[]).slice(-1)[0],ph=v.phone||A.parties.get(v.party)?.phone||'';
+  return `<div class="card" style="${od?'border-left:4px solid var(--red)':''}"><div style="display:flex;justify-content:space-between;gap:8px"><a href="#job=${esc(v.id)}" style="color:inherit;text-decoration:none"><b>${esc(v.custName||'')}</b> <span class="small mut">${esc(v.no||'')}</span></a><b style="color:var(--red)">${inr(left)}</b></div>
+   <div class="small">${esc(v.title||'')}</div><div class="small mut">Done ${esc(fdate(v.date))} by ${esc((v.who||[]).map(uname).join(', '))}${v.pay.due?` · promised <b${od?' style="color:var(--red)"':''}>${esc(fdate(v.pay.due))}</b>`:''}</div>
+   ${lg?`<div class="small" style="background:var(--bg);border-radius:8px;padding:6px 8px;margin-top:6px">${esc(fwhen(lg.t))} · ${esc(uname(lg.by))}: ${esc(lg.note)}</div>`:''}
+   <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">${ph?`<a class="ghost small" href="tel:+${esc(digits(ph))}" style="padding:6px 10px">Call</a><a class="ghost small" target="_blank" rel="noopener" href="https://wa.me/${esc(digits(ph))}?text=${encodeURIComponent(`Dear ${v.custName||'customer'}, this is a reminder from Hipzone Automation for ${inr(left)} pending for the work done on ${fdate(v.date)} (${v.no||''}). Kindly arrange the payment. Thank you.`)}" style="padding:6px 10px">WhatsApp reminder</a>`:''}<button class="ghost small" data-fpu="${esc(v.id)}" style="padding:6px 10px">Update</button><button class="pri small" data-fpr="${esc(v.id)}" style="padding:6px 10px">Received</button></div></div>`}).join(''):'<div class="card empty small">Nothing pending.</div>'}
+ <h3>Collected in ${esc(fdate(mo+'-01').replace(/^\d+ /,''))} · ${colM.length}</h3>${colM.length?`<div class="card scroll"><table><thead><tr><th>Date</th><th>Customer</th><th>Job</th><th>Into</th><th class="r">₹</th></tr></thead><tbody>${colM.map(x=>`<tr><td>${esc(fdate(x.date))}</td><td>${esc(cust(x))}${x.svc&&!x.visit?' <span class="small mut">service</span>':''}</td><td>${x.visit?`<a href="#job=${esc(x.visit)}">${esc(job(x.visit)?.no||'job')}</a>`:''}</td><td class="small">${esc(into(x))}</td><td class="r">${inr(x.amt)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty small">None this month.</div>'}
+ <h3>Job & service expenses · ${expM.length}</h3>${expM.length?`<div class="card scroll"><table><thead><tr><th>Date</th><th>What</th><th>Job / customer</th><th>Paid by</th><th class="r">₹</th></tr></thead><tbody>${expM.map(x=>`<tr><td>${esc(fdate(x.date))}</td><td>${esc(x.cat||'')}${x.note?`<div class="small mut">${esc(x.note)}</div>`:''}</td><td>${x.visit?`<a href="#job=${esc(x.visit)}">${esc(job(x.visit)?.no||'job')}</a> `:''}${esc(cust(x))}</td><td class="small">${esc(from(x)||uname(x.by))}</td><td class="r">${inr(x.amt)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty small">None this month.</div>'}
+ <p class="small mut">Only payments and expenses entered from a job page (Collect payment, Add expense) or marked as service show here.</p>`;
+ $('#fp_m').onchange=e=>{S.fpMonth=e.target.value||today().slice(0,7);V.fieldpay()};
+ $('#view').onclick=e=>{if(route()!=='fieldpay')return;const u=e.target.closest('[data-fpu]'),r=e.target.closest('[data-fpr]');
+  if(r){const v=job(r.dataset.fpr);S.prefill={visit:v.id,project:v.project,party:v.party,svc:!v.project,amt:pend.find(x=>x.v.id===v.id)?.left};location.hash='entry=receipt';return}
+  if(!u)return;const v=job(u.dataset.fpu);openSheet(`<h3>Payment update · ${esc(v.custName||'')}</h3><p class="mut small" style="margin-top:-6px">${esc(v.no||'')} · still due ${inr(pend.find(x=>x.v.id===v.id)?.left||0)}</p>
+   <div class="pick" id="fpu_q" style="margin-bottom:8px">${['Called, no answer','Will pay soon','Asked to come later','Disputes the amount'].map(x=>`<button type="button" data-v="${x}">${x}</button>`).join('')}</div>
+   <label class="f">Note<input id="fpu_n" placeholder="What the customer said"></label><label class="f">New promised date<input type="date" id="fpu_d" value="${esc(v.pay.due||'')}"></label>
+   <button class="pri" id="fpu_go" style="width:100%">Save update</button>`);
+  $('#fpu_q').onclick=ev=>{const bt=ev.target.closest('[data-v]');if(!bt)return;$('#fpu_q').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt));if(!$('#fpu_n').value)$('#fpu_n').value=bt.dataset.v};
+  $('#fpu_go').onclick=async()=>{const note=$('#fpu_n').value.trim();if(!note){toast('Write what happened');return}const pay={...v.pay,due:$('#fpu_d').value||v.pay.due||'',log:[...(v.pay.log||[]),{t:Date.now(),by:S.email,note}]};
+   if(!await saveDoc('visits',v.id,{pay})){unbusy();return}if(LOCAL)v.pay=pay;closeSheet();toast('Update saved');V.fieldpay()}}};
 V.stdhours=()=>{$('#title').textContent='Standard hours';if(!canSched()){location.hash='more';return}const ed=isAdmin();
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Standard hours</h2><p class="small mut">Hours a job should take by type and difficulty. New jobs fill "Estimated hours" from here, and productivity compares timer hours with these. Points: ${DIFF.map(d=>d[1]+' '+d[2]).join(', ')}.${ed?'':' Only an admin can change them.'}</p>
  <div class="card scroll"><table><thead><tr><th>Job type</th>${DIFF.map(d=>`<th class="r">${d[1]}</th>`).join('')}</tr></thead><tbody>${JCATS.map(c=>`<tr><td>${esc(c)}</td>${DIFF.map(d=>`<td class="r"><input type="number" step="0.5" min="0" data-sh="${esc(c)}|${d[0]}" value="${stdH(c,d[0])}" style="width:64px;text-align:right;padding:6px" ${ed?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
@@ -1362,7 +1393,7 @@ V.jobs=()=>{$('#title').textContent='Jobs';const f=S.jf||'Open',q=(S.jq||'').toL
  arr=arr.filter(F[f]).filter(v=>!q||[v.no,v.custName,v.title,v.purpose,v.pname,v.site,v.phone].join(' ').toLowerCase().includes(q));
  arr.sort((a,b)=>f==='Completed'||f==='All'?((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||'')):((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
  $('#view').innerHTML=`${isExt()?'':workHdr('jobs')}
- ${canSched()?`<div style="display:grid;grid-template-columns:${canSched()?'1fr 1fr':'1fr'};gap:8px;margin-bottom:10px"><button class="pri" id="newjob">+ New job</button>${canSched()?'<a class="ghost" href="#assign" style="display:flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--line);text-decoration:none;font-weight:700">Schedule by technician</a>':''}</div>`:''}
+ ${canSched()?`<div style="display:grid;grid-template-columns:${canSched()?'1fr 1fr':'1fr'};gap:8px;margin-bottom:10px"><button class="pri" id="newjob">+ New job</button>${canSched()?'<a class="ghost" href="#fieldpay" style="text-align:center;padding:12px;border-radius:12px;text-decoration:none;font-weight:600">Field payments</a>':''}${canSched()?'<a class="ghost" href="#assign" style="display:flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--line);text-decoration:none;font-weight:700">Schedule by technician</a>':''}</div>`:''}
  <div class="chips" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${Object.keys(F).map(k=>`<button data-jf="${k}" class="${k===f?'on':''}">${k} ${cnt[k]}</button>`).join('')}</div>
  <input id="jq" type="search" placeholder="Search job no, customer, place" value="${esc(S.jq||'')}" style="margin-bottom:8px">
  ${arr.slice(0,150).map(vRow).join('')||'<div class="card empty">No jobs here.</div>'}`;
@@ -1598,7 +1629,9 @@ function warrantyStage(h,wy){if(!h)return'Closed';const d=new Date(h+'T00:00');d
 // One-time fix for projects imported before 31 Dec: they were named after the system ("cctv").
 // Renames them to the customer name and place, keeping the system in "systems". Admins only, runs once.
 let projFixDone=false;
-async function fixProjNames(){if(projFixDone||LOCAL||!isAdmin())return;const todo=pAll('projects').filter(p=>p.importRef==='customer-db'&&!p.systems&&p.custName);projFixDone=true;if(!todo.length)return;
+async function flagFieldTx(){if(LOCAL||!fin()||W._ffDone)return;W._ffDone=1;const todo=pAll('txns').filter(t=>!t.field&&isFieldTx(t));if(!todo.length)return;
+ try{for(let i=0;i<todo.length;i+=400){const bt=fs.batch();for(const t of todo.slice(i,i+400))bt.set(fs.collection('txns').doc(t.id),{field:true},{merge:true});await bt.commit()}}catch(e){W._ffDone=0;console.warn('flagFieldTx',e)}}
+async function fixProjNames(){setTimeout(flagFieldTx,3000);if(projFixDone||LOCAL||!isAdmin())return;const todo=pAll('projects').filter(p=>p.importRef==='customer-db'&&!p.systems&&p.custName);projFixDone=true;if(!todo.length)return;
  try{for(let i=0;i<todo.length;i+=400){const bt=fs.batch();for(const p of todo.slice(i,i+400))bt.set(fs.collection('projects').doc(p.id),{name:projNm(p.custName,p.site),systems:p.name||'Existing installation'},{merge:true});await bt.commit()}
   toast(`Renamed ${todo.length} imported projects to the customer name`)}catch(e){projFixDone=false;console.warn('fixProjNames',e)}}
 // Imported customers: the project is named after the customer (and place), the systems are kept separately.
