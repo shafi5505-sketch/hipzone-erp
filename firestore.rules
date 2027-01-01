@@ -94,7 +94,7 @@ service cloud.firestore {
       allow update: if fin() || seesAll() || sched() || (isStaff() && myEmail() in resource.data.get('who', []))
         || (internal() && resource.data.status == 'request' && resource.data.by == myEmail()
             && request.resource.data.status in ['request', 'cancelled'] && request.resource.data.by == myEmail());
-      allow delete: if fin() || seesAll();
+      allow delete: if fin() || seesAll() || sched();
     }
     // Project documents (drawings, quotations, photos)
     match /docs/{id} {
