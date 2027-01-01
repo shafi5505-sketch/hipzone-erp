@@ -561,6 +561,12 @@ V.money=()=>{$('#title').textContent='Money';
  <h3>Recent entries</h3>${txList(recent)}`};
 function jobPaid(id){return pAll('txns').filter(t=>t.type==='receipt'&&t.visit===id).reduce((s,t)=>s+(+t.amt||0),0)}
 function leadContacts(lid){const l=lid&&S.leads?.get?.(lid);return l&&digits(l.phone2).length>=8?{contacts:[{name:'',rel:'Other',phone:digits(l.phone2),login:true}]}:{}}
+// "Another number" (relative, caretaker, driver) while making a job. Saved to the customer's contacts (max 3).
+const ocHtml=(k,o={})=>`<div class="row2" style="margin-top:6px"><input data-oc="${k}:name" value="${esc(o.name||'')}" placeholder="Name"><select data-oc="${k}:rel">${RELS.map(r=>`<option${r===(o.rel||'Relative')?' selected':''}>${r}</option>`).join('')}</select></div><input data-oc="${k}:phone" type="tel" value="${esc(o.phone||'')}" placeholder="Phone with country code, e.g. 9198xxxxxxx" style="margin-top:6px">`;
+const ocRead=k=>{const g=f=>(document.querySelector(`[data-oc="${k}:${f}"]`)?.value||'').trim(),ph=digits(g('phone'));return ph.length>=8?{name:g('name'),rel:g('rel')||'Relative',phone:ph.length===10?'91'+ph:ph,login:true}:null};
+async function addContact(pid,c){if(!pid||!c)return;let p=A.parties.get(pid);/* a customer made a moment ago may not be loaded yet: read it so its contacts are kept */if(!p&&!LOCAL){try{const d=await fs.collection('parties').doc(pid).get();p=d.exists?d.data():null}catch(e){}}p=p||{};const same=x=>digits(x).slice(-10)===c.phone.slice(-10);
+ if(same(p.phone||'')||(p.contacts||[]).some(x=>same(x.phone||'')))return;const contacts=[...(p.contacts||[]),c].slice(-3);
+ await saveDoc('parties',pid,{contacts,editedBy:S.email,editedAt:Date.now()});if(LOCAL&&A.parties.get(pid))A.parties.get(pid).contacts=contacts;try{await syncPhone(c.phone)}catch(e){}}
 const RELS=['Brother','Sister','Father','Mother','Wife','Husband','Son','Daughter','Relative','Caretaker','Driver','Manager','Other'];
 function contactsHtml(pid){const c=A.parties.get(pid);const L=(c?.contacts||[]).filter(x=>x.phone);if(!L.length)return'';
  return `<div class="card small"><b>Other contacts · നാട്ടിലെ നമ്പർ</b>${L.map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px"><div><b>${esc(x.name||'')}</b>${x.rel?' <span class="mut">('+esc(x.rel)+')</span>':''}<div class="mut">+${esc(intl(x.phone))}</div></div><div style="display:flex;gap:6px"><a class="ic call" href="tel:+${esc(intl(x.phone))}" aria-label="Call">${ICON.call}</a><a class="ic wa" href="https://wa.me/${esc(intl(x.phone))}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICON.wa}</a></div></div>`).join('')}</div>`}
@@ -1097,7 +1103,7 @@ const leaveTag=(e,d)=>{const l=leaveOn(e,d);return l?(l.status==='Approved'?` <s
 const leaveWarn=(ws,d)=>{const off=ws.map(e=>[e,leaveOn(e,d)]).filter(x=>x[1]);if(!off.length)return true;
  return confirm(off.map(([e,l])=>`${uname(e)}: ${l.status==='Approved'?'on approved leave':'has applied for leave'}${l.half?' (half day)':''} on ${fdate(d)}`).join('\n')+'\n\nSchedule anyway?')};
 const asNext=t=>{const [h,m]=(t||'10:00').split(':').map(Number);const mm=Math.min(20*60,h*60+m+120);return String(Math.floor(mm/60)).padStart(2,'0')+':'+String(mm%60).padStart(2,'0')};
-const asRow=time=>({party:'',name:'',phone:'',lead:'',newc:false,project:'',cat:'Installation',det:'',time:time||'10:00',helpers:[],site:'',map:'',est:'',pri:'Medium',notes:''});
+const asRow=time=>({party:'',name:'',phone:'',lead:'',newc:false,project:'',cat:'Installation',det:'',time:time||'10:00',helpers:[],site:'',map:'',est:'',pri:'Medium',notes:'',oc:null});
 V.assign=()=>{$('#title').textContent='Schedule by technician';if(!canSched()){location.hash='jobs';return}
  const t=today(),tech=S.asT||'',day=S.asD||(S.asD=addDays(t,1));if(!S.asRows)S.asRows=[];const rows=S.asRows;
  const people=fieldUsers().filter(([e,u])=>u.role!=='external');
@@ -1112,6 +1118,7 @@ V.assign=()=>{$('#title').textContent='Schedule by technician';if(!canSched()){l
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b class="small">Site ${i+1}</b>${rows.length>1?`<button type="button" class="ghost" data-rm="${i}" style="padding:4px 10px;min-height:0">✕</button>`:''}</div>
   ${r.name?`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border-radius:10px;padding:8px 10px;margin-bottom:8px"><span><b>${esc(r.name)}</b> <span class="small mut">${esc(r.phone||'')}${r.newc?' · new customer':r.lead?' · lead':''}</span></span><button type="button" class="ghost" data-chg="${i}" style="padding:4px 10px;min-height:0">Change</button></div>
    ${r.newc&&!r.phone?`<input data-af="phone" data-i="${i}" type="tel" placeholder="Phone (optional)" style="margin-bottom:8px">`:''}
+   ${r.oc?`<div class="small mut">Another number</div>${ocHtml('r'+i,r.oc)}<div style="height:8px"></div>`:`<button type="button" class="ghost small" data-ocadd="${i}" style="margin-bottom:8px">+ Add another number (relative)</button>`}
    ${r.party?`<label class="f">Project<select data-af="project" data-i="${i}">${projOpts(r)}</select></label>`:''}`
   :`<input data-q="${i}" placeholder="Customer name or phone" autocomplete="off"><div data-res="${i}"></div>`}
   <div class="row2"><label class="f">Time<input type="time" data-af="time" data-i="${i}" value="${esc(r.time)}"></label><label class="f">Job type<select data-af="cat" data-i="${i}">${JCATS.map(c=>`<option${c===r.cat?' selected':''}>${c}</option>`).join('')}</select></label></div>
@@ -1141,6 +1148,7 @@ V.assign=()=>{$('#title').textContent='Schedule by technician';if(!canSched()){l
  if(!tech)return;
  const v$=$('#view');
  v$.oninput=e=>{if(route()!=='assign')return;const el=e.target;
+  if(el.dataset.oc){const [k,f]=el.dataset.oc.split(':'),r=rows[+k.slice(1)];if(r?.oc)r.oc[f]=el.value;return}
   if(el.dataset.hp!==undefined){const r=rows[+el.dataset.hp];r.helpers=el.checked?[...new Set([...r.helpers,el.value])]:r.helpers.filter(x=>x!==el.value);return}
   if(el.dataset.af){const r=rows[+el.dataset.i];r[el.dataset.af]=el.value;if(el.dataset.af==='project'){const x=A.projects.get(el.value);r.site=x?.site||'';r.map=x?.map||'';V.assign()}return}
   if(el.dataset.q!==undefined){const i=+el.dataset.q,q=el.value.trim().toLowerCase(),qd=digits(q),box=v$.querySelector(`[data-res="${i}"]`);if(q.length<2){box.innerHTML='';return}
@@ -1149,6 +1157,7 @@ V.assign=()=>{$('#title').textContent='Schedule by technician';if(!canSched()){l
    W._asRes=[...parties,...leads];
    box.innerHTML=W._asRes.map((r,k)=>`<div class="card" data-pk="${i}:${k}" style="padding:8px 12px;margin:6px 0 0;cursor:pointer"><b>${esc(r.name)}</b> <span class="small mut">${esc(r.phone)} · ${esc(r.tag)}</span></div>`).join('')+`<div class="card" data-newc="${i}" style="padding:8px 12px;margin:6px 0 8px;cursor:pointer">+ New customer “${esc(el.value.trim())}”</div>`}};
  v$.onclick=e=>{if(route()!=='assign')return;const pr=e.target.closest('[data-pri]');if(pr){const [i,x]=pr.dataset.pri.split(':');rows[+i].pri=x;pr.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===pr));return}
+  const oa=e.target.closest('[data-ocadd]');if(oa){rows[+oa.dataset.ocadd].oc={name:'',rel:'Relative',phone:''};V.assign();return}
   const pk=e.target.closest('[data-pk]'),nc=e.target.closest('[data-newc]'),ch=e.target.closest('[data-chg]'),rm=e.target.closest('[data-rm]'),gv=e.target.closest('[data-give]');
   if(pk){const [i,k]=pk.dataset.pk.split(':').map(Number),x=W._asRes[k],r=rows[i];Object.assign(r,{party:x.party||'',name:x.name,phone:x.phone||'',lead:x.lead||'',newc:false,site:x.site||''});
    if(r.party){const ps=pAll('projects').filter(p=>p.status!=='Cancelled'&&p.cust===r.party).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));if(ps[0]){r.project=ps[0].id;r.site=ps[0].site||r.site;r.map=ps[0].map||''}if(!r.map)r.map=A.parties.get(r.party)?.map||''}V.assign();return}
@@ -1165,6 +1174,7 @@ V.assign=()=>{$('#title').textContent='Schedule by technician';if(!canSched()){l
   for(const r of todo){let party=r.party;
    if(!party){const ex=pAll('parties').find(x=>x.kind==='customer'&&((r.phone&&x.phone===r.phone)||x.name.toLowerCase()===r.name.toLowerCase()));
     if(ex)party=ex.id;else{party=fs.collection('parties').doc().id;const pd={name:r.name,phone:r.phone||'',kind:'customer',state:'Kerala',leadId:r.lead||'',...leadContacts(r.lead),createdAt:Date.now()};await saveDoc('parties',party,pd);if(LOCAL)A.parties.set(party,{id:party,...pd})}}
+   if(r.oc&&digits(r.oc.phone).length>=8){const ph=digits(r.oc.phone);await addContact(party,{name:(r.oc.name||'').trim(),rel:r.oc.rel||'Relative',phone:ph.length===10?'91'+ph:ph,login:true})}
    const px=A.projects.get(r.project),title=r.cat+(r.det.trim()?': '+r.det.trim():''),id=fs.collection('visits').doc().id,no='JOB-'+String(jn++).padStart(4,'0');
    const doc={party,custName:r.name,phone:r.phone||'',project:r.project||'',pcode:px?.code||'',pname:px?.name||'',title,purpose:title,cat:r.cat,kind:r.cat==='Inspection'?'inspection':r.cat==='Meeting'?'meeting':'visit',priority:r.pri||'Medium',est:+r.est||0,
     date:day,time:r.time,site:(r.site||px?.site||'').trim(),map:normMap(r.map||px?.map||A.parties.get(party)?.map||''),who:[tech,...r.helpers.filter(x=>x!==tech)],notes:(r.notes||'').trim(),no,status:'planned',by:S.email,createdAt:Date.now(),assignedBy:S.email,assignedAt:Date.now()};
@@ -1348,6 +1358,7 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
  const who=v?.who||(p?.team||[]).filter(e=>['technician','external'].includes(S.users.get(e)?.role));
  openSheet(`<h3>${v?.status==='request'?'Assign site visit':v?'Edit job':'New job'}</h3>${v?.status==='request'?`<p class="card small" style="background:var(--bg)">Asked by <b>${esc(uname(v.by))}</b> from CRM${v.lead?' (lead)':''}. Choose who goes, then save.</p>`:''}
  <div class="f">Customer *</div><div id="jb_sel"></div><div id="jb_find"><input id="jb_q" placeholder="Search name or phone (customers and leads)"><div id="jb_res"></div><button type="button" class="ghost" id="jb_newc" style="margin-top:6px">+ New customer</button><div id="jb_nc" class="row2" style="display:none;margin-top:8px"><input id="jb_nn" placeholder="Customer name"><input id="jb_np" type="tel" placeholder="Phone"></div></div>
+ <button type="button" class="ghost small" id="jb_oct" style="margin:6px 0 4px">+ Add another number (relative)</button><div id="jb_oc" style="display:none;margin-bottom:8px">${ocHtml('jb')}</div>
  <label class="f">Project (optional)<select id="jb_p"><option value="">No project (service / one-off job)</option></select></label>
  ${tk?`<p class="card small" style="background:var(--bg)">For ticket <b>${esc(tk.no)}</b>: ${esc(tk.issue)}</p>`:''}<div class="row2"><label class="f">Job type *<select id="jb_c">${JCATS.map(c=>`<option${c===(v?.cat||(tk?'Service / complaint':v?.kind==='inspection'?'Inspection':v?.kind==='meeting'?'Meeting':''))?' selected':''}>${c}</option>`).join('')}</select></label><label class="f">Estimated hours<input id="jb_e" type="number" step="0.5" value="${esc(v?.est||'')}" placeholder="2"></label></div>
  <label class="f">Details (optional)<input id="jb_t" value="${esc(v?(v.cat&&(v.title||'').startsWith(v.cat)?(v.title||'').slice(v.cat.length).replace(/^[:\s·-]+/,''):(v.title||'')):(tk?tk.issue.slice(0,80):''))}" placeholder="e.g. Gate control module wifi change"></label>
@@ -1376,6 +1387,7 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
   const leads=all().filter(l=>!parties.some(x=>x.phone&&x.phone===digits(l.phone))&&((l.name||'').toLowerCase().includes(q)||(qd.length>3&&digits(l.phone).includes(qd)))).slice(0,6).map(l=>({lead:l.id,name:l.name,phone:digits(l.phone),site:[l.place,l.district].filter(Boolean).join(', '),tag:'Lead · '+l.stage}));
   const res=[...parties,...leads];W._res=res;$('#jb_res').innerHTML=res.map((r,i)=>`<div class="card" data-pick="${i}" style="padding:8px 12px;margin:6px 0 0;cursor:pointer"><b>${esc(r.name)}</b> <span class="small mut">${esc(r.phone)} · ${esc(r.tag)}</span></div>`).join('')||'<p class="mut small">No match. Use + New customer.</p>'};
  $('#jb_res').onclick=e=>{const d=e.target.closest('[data-pick]');if(!d)return;sel=W._res[+d.dataset.pick];if(sel.site&&!$('#jb_s').value)$('#jb_s').value=sel.site;drawSel()};
+ $('#jb_oct').onclick=()=>{$('#jb_oc').style.display='block';$('#jb_oct').style.display='none'};
  $('#jb_newc').onclick=()=>{$('#jb_nc').style.display='grid';$('#jb_nn').value=$('#jb_q').value;$('#jb_nn').focus()};
  $('#jb_p').onchange=()=>{const x=A.projects.get($('#jb_p').value);if(x){if(!$('#jb_s').value)$('#jb_s').value=x.site||'';if(!$('#jb_m').value&&x.map)$('#jb_m').value=x.map}};
  $('#jb_pr').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#jb_pr').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on')};
@@ -1388,6 +1400,7 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
   if(!party){const nm=sel?.name||$('#jb_nn').value.trim(),ph=sel?.phone||digits($('#jb_np').value);const ex=pAll('parties').find(x=>x.kind==='customer'&&((ph&&x.phone===ph)||x.name.toLowerCase()===nm.toLowerCase()));
    if(ex)party=ex.id;else{party=fs.collection('parties').doc().id;await saveDoc('parties',party,{name:nm,phone:ph,kind:'customer',state:'Kerala',leadId:sel?.lead||'',...leadContacts(sel?.lead),createdAt:Date.now()});if(LOCAL)A.parties.set(party,{id:party,name:nm,phone:ph,kind:'customer'})}
    sel={party,name:nm,phone:ph}}
+  const oc=ocRead('jb');if(oc)await addContact(party,oc);
   const pj=$('#jb_p').value,px=A.projects.get(pj),cat=$('#jb_c').value;
   const base={party,custName:sel.name,phone:sel.phone||'',project:pj,pcode:px?.code||'',pname:px?.name||'',title,purpose:title,cat,kind:cat==='Inspection'?'inspection':cat==='Meeting'?'meeting':'visit',priority:$('#jb_pr .on').dataset.v,est:+$('#jb_e').value||0,time:$('#jb_tm').value,site:$('#jb_s').value.trim(),map:normMap($('#jb_m').value),who:w,notes:$('#jb_n').value.trim(),...(tk?{ticket:tk.id,tno:tk.no}:{})};
   if(v){const asg=v.status==='request';const nd=$('#jb_d').value;await saveDoc('visits',v.id,{...base,date:nd,...(!asg&&nd!==v.date?{hist:[...(v.hist||[]),{t:Date.now(),by:S.email,act:'reschedule',from:v.date,to:nd}]}:{}),...(asg?{status:'planned',no:nextJobNo(),assignedBy:S.email,assignedAt:Date.now()}:{})});closeSheet();toast(asg?'Assigned to '+w.map(uname).join(', '):'Saved');render(true);return}
