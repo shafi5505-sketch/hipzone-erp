@@ -55,7 +55,8 @@ h3{font-size:15px;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
 .ic svg{width:20px;height:20px}.ic.wa{color:#128c4a}.ic.call{color:var(--blu)}.ic.log{background:var(--gold);color:var(--navy)}
 .chip{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--bg);color:var(--ink);white-space:nowrap}
 .t-Super{background:#fde2df;color:#a8281b}.t-Hot{background:var(--redbg);color:var(--red)}.t-Warm{background:var(--ambbg);color:var(--amb)}.t-Cold{background:var(--blubg);color:var(--blu)}
-.s-Won{background:var(--grnbg);color:var(--grn)}.s-Lost{background:#eceef2;color:#666}
+.s-Won{background:var(--grnbg);color:var(--grn)}
+.st-plan{background:#e8f0fe;color:#1d4ed8}.st-prog{background:#fff4d6;color:#a16207}.st-hold{background:#f1ede4;color:#7c6a3b}.st-done{background:var(--grnbg);color:var(--grn)}.st-cx{background:#eceef2;color:#666}.st-late{background:#fde8e8;color:#b91c1c}.st-wait{background:#efe9fb;color:#6d28d9}.s-Lost{background:#eceef2;color:#666}
 .due{font-size:12px;font-weight:700;white-space:nowrap}.due.over{color:var(--red)}.due.today{color:var(--amb)}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:#ccc}
 .empty{text-align:center;padding:24px 10px;color:var(--mut)}
@@ -249,6 +250,10 @@ $('#refresh').onclick=()=>{render(true);toast('Up to date')};
 function dueBadge(l){if(!isOpen(l))return chip(l.stage,'s-'+l.stage.split(' ')[0]);if(!l.next)return '<span class="due over">No follow-up</span>';
  const d=daysBetween(today(),l.next);return d<0?`<span class="due over">${-d}d overdue</span>`:d===0?'<span class="due today">Today</span>':`<span class="due">${esc(fdate(l.next))}</span>`}
 const chip=(t,c)=>t?`<span class="chip ${c||''}">${esc(t)}</span>`:'';
+// One status vocabulary and colour set across jobs, tickets and leave.
+const STV={job:{request:['To assign','wait'],planned:['Planned','plan'],accepted:['Planned','plan'],started:['In progress','prog'],paused:['On hold','hold'],done:['Completed','done'],declined:['Declined','late'],cancelled:['Cancelled','cx']},
+ ticket:{Open:['Open','late'],'In progress':['In progress','prog'],Assigned:['Assigned','plan'],Waiting:['On hold','hold'],Resolved:['Resolved','done'],Closed:['Closed','cx']},leave:{Pending:['Pending','wait'],Approved:['Approved','done'],Rejected:['Rejected','cx']}};
+const stChip=(k,st,late)=>{const x=(late&&k==='job'&&['planned','accepted','paused'].includes(st))?['Overdue','late']:(STV[k]?.[st]||[st,'']);return chip(x[0],'st-'+x[1])};
 const tchip=t=>t?chip(t,'t-'+t.split(' ')[0]):'';
 function card(l){const last=lastLog(l);const p=l.phone;
  return `<div class="card lead" data-open="${esc(l.id)}"><div><div class="nm">${esc(l.name)} ${tchip(l.temp)}</div>
@@ -1260,10 +1265,10 @@ V.assign=()=>{$('#title').textContent='Schedule by technician';if(!canSched()){l
   const msg=`*Jobs for ${nm} · ${fdate(day)}*\n`+made.map((d,k)=>`\n${k+1}. ${d.time} · ${d.custName}${d.phone?' · '+d.phone:''}\n${d.title}${d.who.length>1?'\nWith: '+d.who.slice(1).map(uname).join(', '):''}${d.site?'\n'+d.site:''}${d.map?'\n'+d.map:''}`).join('\n')+`\n\nOpen the app: ${location.origin+location.pathname}#jobs`;
   openSheet(`<h3>${made.length} job${made.length===1?'':'s'} saved for ${esc(nm)}</h3><p class="mut">They get an alert for each job. Send the day's plan on WhatsApp too.</p><a class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;text-decoration:none;font-weight:700" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Send plan on WhatsApp</a><button class="ghost" style="width:100%;margin-top:8px" onclick="closeSheet()">Next technician</button>`);
   V.assign()}}
-function vRow(v){if(v.status==='request')return `<div class="card" data-visit="${esc(v.id)}" style="cursor:pointer;border-left:4px solid var(--red)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(fdate(v.date))}${v.time?' · '+esc(v.time):''}</b>${chip('To assign','s-Lost')}</div>
+function vRow(v){if(v.status==='request')return `<div class="card" data-visit="${esc(v.id)}" style="cursor:pointer;border-left:4px solid var(--red)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(fdate(v.date))}${v.time?' · '+esc(v.time):''}</b>${stChip('job','request')}</div>
  <div class="small">${esc(v.purpose||'Site visit')} · ${esc(v.custName||'')}${v.phone?' · '+esc(v.phone):''}</div><div class="small mut">${esc(v.site||'')} · asked by ${esc(uname(v.by))}</div>${v.notes?`<div class="small" style="margin-top:4px">${esc(v.notes)}</div>`:''}</div>`;
  const late=v.status==='planned'&&v.date<today();
- return `<div class="card" data-visit="${esc(v.id)}" style="cursor:pointer;${late?'border-left:4px solid var(--red)':v.date===today()&&v.status==='planned'?'border-left:4px solid var(--gold)':''}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(fdate(v.date))}${v.time?' · '+esc(v.time):''}</b>${chip(v.status==='done'?'Done':late?'Overdue':VKINDS[v.kind]||'Visit',v.status==='done'?'s-Won':late?'s-Lost':'')}</div>
+ return `<div class="card" data-visit="${esc(v.id)}" style="cursor:pointer;${late?'border-left:4px solid var(--red)':v.date===today()&&v.status==='planned'?'border-left:4px solid var(--gold)':''}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(fdate(v.date))}${v.time?' · '+esc(v.time):''}</b>${stChip('job',v.status,late)}</div>
  <div class="small">${esc(v.purpose||'')}${v.pname&&route().startsWith('project=')?'':' · '+esc(v.pcode||'')+' '+esc(v.pname||'')}</div><div class="small mut">${esc((v.who||[]).map(uname).join(', '))}${v.custName?' · '+esc(v.custName):''}</div>${v.doneNote?`<div class="small" style="margin-top:4px">${esc(v.doneNote)}</div>`:''}</div>`}
 
 /* ---------- scheduling ---------- */
@@ -1354,7 +1359,7 @@ V.myday=()=>{$('#title').textContent='Today';const b=scheduleBlock(false);const 
 /* ================= FIELD SERVICE: JOBS, TIME, ATTENDANCE ================= */
 const OPENST=['planned','accepted','started','paused'];
 const isOpenJob=v=>OPENST.includes(v.status);
-const JSTATUS={request:'To assign',planned:'Open',accepted:'Accepted',started:'Working',paused:'Paused',done:'Completed',declined:'Declined',cancelled:'Cancelled'};
+const JSTATUS={request:'To assign',planned:'Planned',accepted:'Planned',started:'In progress',paused:'On hold',done:'Completed',declined:'Declined',cancelled:'Cancelled'};
 // Difficulty: points feed productivity. Standard hours per job type and difficulty fill "Estimated hours".
 const DIFF=[['easy','Easy',1],['medium','Medium',2],['hard','Hard',3],['vhard','Very hard',5]];
 const diffPts=k=>(DIFF.find(d=>d[0]===k)||DIFF[1])[2],diffLbl=k=>(DIFF.find(d=>d[0]===k)||[,''])[1];
@@ -1542,7 +1547,7 @@ const bindSort=(k,fn)=>{const x=$('#so_'+k);if(x)x.onchange=e=>{S['so_'+k]=e.tar
 const PRI_N={Urgent:0,High:1,Medium:2,Low:3};
 V.jobs=()=>{$('#title').textContent='Jobs';const f=S.jf||'Open',q=(S.jq||'').toLowerCase(),t=today(),mineOnly=!canSched();if(f==='To assign'&&mineOnly)S.jf='Open';
  let arr=[...W.visits.values()].filter(v=>v.status!=='cancelled'&&(!mineOnly||(v.who||[]).includes(S.email)));
- const F={...(canSched()?{'To assign':v=>v.status==='request'}:{}),Open:isOpenJob,Today:v=>isOpenJob(v)&&v.date===t,Overdue:v=>isOpenJob(v)&&v.date<t,Working:v=>running(v),Declined:v=>v.status==='declined',Completed:v=>v.status==='done',All:()=>true};
+ const F={...(canSched()?{'To assign':v=>v.status==='request'}:{}),Open:isOpenJob,Today:v=>isOpenJob(v)&&v.date===t,Overdue:v=>isOpenJob(v)&&v.date<t,'In progress':v=>running(v),Declined:v=>v.status==='declined',Completed:v=>v.status==='done',All:()=>true};
  const cnt=Object.fromEntries(Object.keys(F).map(k=>[k,arr.filter(F[k]).length]));
  arr=arr.filter(F[f]).filter(v=>!q||[v.no,v.custName,v.title,v.purpose,v.pname,v.site,v.phone].join(' ').toLowerCase().includes(q));
  const so=S.so_jobs||(f==='Completed'||f==='All'?'new':'due'),dk=v=>(v.date||'')+(v.time||'');
@@ -1555,8 +1560,8 @@ V.jobs=()=>{$('#title').textContent='Jobs';const f=S.jf||'Open',q=(S.jq||'').toL
  const nj=$('#newjob');if(nj)nj.onclick=()=>jobSheet();bindSort('jobs',V.jobs);
  $('#jq').oninput=e=>{S.jq=e.target.value;const k=e.target.selectionStart;V.jobs();const i=$('#jq');i.focus();i.setSelectionRange(k,k)}};
 
-vRow=function(v){const late=isOpenJob(v)&&v.date<today(),run=running(v);const st=run?'Working':late?'Overdue':JSTATUS[v.status]||'Open';
- const cls=v.status==='done'?'s-Won':late||v.status==='declined'?'s-Lost':run?'s-Qualified':'';const pri=v.priority&&v.priority!=='Medium'?chip(v.priority,v.priority==='Urgent'||v.priority==='High'?'s-Lost':''):'';
+vRow=function(v){const late=isOpenJob(v)&&v.date<today(),run=running(v);const st=run?'In progress':late?'Overdue':JSTATUS[v.status]||'Planned';
+ const cls='st-'+(run?'prog':late?'late':(STV.job[v.status]||[,'plan'])[1]);const pri=v.priority&&v.priority!=='Medium'?chip(v.priority,v.priority==='Urgent'||v.priority==='High'?'s-Lost':''):'';
  return `<div class="card" data-visit="${esc(v.id)}" style="cursor:pointer;${late?'border-left:4px solid var(--red)':run?'border-left:4px solid var(--grn)':v.date===today()&&isOpenJob(v)?'border-left:4px solid var(--gold)':''}">
  <div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(v.custName||v.pname||'Job')}</b>${chip(st,cls)}</div>
  <div class="small mut" style="display:flex;justify-content:space-between;gap:8px;margin-top:2px"><span>${esc(v.no||'')}${v.tno?' · '+esc(v.tno):''} ${pri}</span><span>${esc((v.who||[]).map(uname).join(', '))}</span></div>
@@ -1634,7 +1639,7 @@ visitSheet=function(vid){location.hash='job='+vid};
 let jobTick=0;
 V.job=id=>{clearInterval(jobTick);const v=W.visits.get(id);$('#title').textContent=v?.no||'Job';if(!v){$('#view').innerHTML='<button class="back" data-back>‹ Back</button><div class="card empty">Loading…</div>';return}
  const mine=(v.who||[]).includes(S.email),can=canSched()||mine,run=running(v),site=geoOf(v.map);const ex=isExt()?[]:pAll('txns').filter(t=>t.visit===id&&t.type==='expense'),col=isExt()?[]:pAll('txns').filter(t=>t.visit===id&&t.type==='receipt');
- const st=run?'Working':JSTATUS[v.status]||'Open';const sg=v.startGeo,dist=site&&sg?Math.round(hav(site,sg)*1000):null;
+ const st=run?'In progress':JSTATUS[v.status]||'Planned';const sg=v.startGeo,dist=site&&sg?Math.round(hav(site,sg)*1000):null;
  const btn=(id,l,cls='ghost')=>`<button class="${cls}" id="${id}" style="flex:1;min-height:52px;font-size:16px">${l}</button>`;
  let acts='';
  if(can&&v.status==='planned'&&mine)acts=btn('jb_dec','Decline')+btn('jb_acc','Accept','pri');
@@ -1760,7 +1765,7 @@ V.tickets=()=>{$('#title').textContent='Tickets';if(isExt()){location.hash='jobs
  $('#view').innerHTML=`${workHdr('tickets')}<button class="pri" id="newtkt" style="width:100%;margin-bottom:10px">+ New ticket</button>
  <div class="chips" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${Object.keys(F).map(k=>`<button data-tf="${k}" class="${k===f?'on':''}">${k} ${cnt[k]}</button>`).join('')}</div>
  <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-bottom:8px"><input id="tq" type="search" placeholder="Search ticket, customer, phone" value="${esc(S.tq||'')}">${sortBar('tickets')}</div>
- ${arr.slice(0,150).map(t=>{const js=tJobs(t.id),old=tOpen(t)&&Date.now()-(t.createdAt||0)>2*864e5;return `<a class="card" href="#ticket=${esc(t.id)}" style="display:block;text-decoration:none;color:inherit;${old?'border-left:4px solid var(--red)':''}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.custName||'')}</b>${chip(t.status,t.status==='Resolved'||t.status==='Closed'?'s-Won':t.status==='Open'?'s-Lost':'s-Qualified')}</div>
+ ${arr.slice(0,150).map(t=>{const js=tJobs(t.id),old=tOpen(t)&&Date.now()-(t.createdAt||0)>2*864e5;return `<a class="card" href="#ticket=${esc(t.id)}" style="display:block;text-decoration:none;color:inherit;${old?'border-left:4px solid var(--red)':''}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.custName||'')}</b>${stChip('ticket',t.status)}</div>
   <div class="small mut" style="display:flex;justify-content:space-between"><span>${esc(t.no||'')} · ${esc(t.cat||'')} · ${esc(t.bill||'')}</span><span>${tOpen(t)?ageTxt(t.createdAt)+' old':esc(fdate(ymd(new Date(t.resolvedAt||t.createdAt))))}</span></div>
   <div class="small" style="margin-top:4px">${esc(t.issue||'')}</div><div class="small mut">${js.length?js.length+' job'+(js.length>1?'s':'')+' · '+esc([...new Set(js.flatMap(j=>j.who||[]))].map(uname).join(', ')):'<span style="color:var(--red)">No job assigned</span>'}</div></a>`}).join('')||'<div class="card empty">No tickets here.</div>'}`;
  $('#newtkt').onclick=()=>ticketSheet();
@@ -1829,7 +1834,7 @@ V.ticket=id=>{const t=W.tickets.get(id);$('#title').textContent=t?.no||'Ticket';
  const js=tJobs(id).sort((a,b)=>(a.date||'').localeCompare(b.date||'')),cost=js.reduce((s,j)=>s+visitCost(j.id),0);
  const prev=[...W.tickets.values()].filter(x=>x.id!==id&&x.party&&x.party===t.party).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button>
- <div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h2 style="margin:0">${esc(t.custName)}</h2><div class="small mut">${esc(t.no)} · ${esc(t.source||'')} · ${tOpen(t)?ageTxt(t.createdAt)+' open':esc(t.status)}</div><div style="margin-top:6px">${chip(t.status,t.status==='Open'?'s-Lost':t.status==='Resolved'||t.status==='Closed'?'s-Won':'s-Qualified')} ${chip(t.bill)} ${t.priority?chip(t.priority,t.priority==='Urgent'||t.priority==='High'?'s-Lost':''):''}</div></div>
+ <div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><h2 style="margin:0">${esc(t.custName)}</h2><div class="small mut">${esc(t.no)} · ${esc(t.source||'')} · ${tOpen(t)?ageTxt(t.createdAt)+' open':esc(t.status)}</div><div style="margin-top:6px">${stChip('ticket',t.status)} ${chip(t.bill)} ${t.priority?chip(t.priority,t.priority==='Urgent'||t.priority==='High'?'s-Lost':''):''}</div></div>
  <div style="display:flex;gap:8px">${t.phone?`<a class="ic call" href="tel:+${esc(intl(t.phone))}" aria-label="Call">${ICON.call}</a><a class="ic wa" target="_blank" rel="noopener" href="https://wa.me/${esc(intl(t.phone))}?text=${encodeURIComponent(`Hipzone Automation: your support ticket ${t.no} is registered. Our team will contact you shortly.`)}" aria-label="WhatsApp">${ICON.wa}</a>`:''}</div></div></div>
  ${!t.party&&(t.authPhone||t.source==='Customer page')?`<div class="card" style="border-left:4px solid var(--red)"><b>New number from the customer page</b><div class="small">${esc(t.custName||'')} · ${esc(t.authPhone||t.phone||'')}${t.place?' · '+esc(t.place):''} (verified by OTP)</div><button class="pri" style="margin-top:8px;width:100%" data-tkcust="${esc(t.id)}">Add as customer</button></div>`:''}
  ${t.party?contactsHtml(t.party):''}
@@ -1864,7 +1869,7 @@ V.leave=()=>{$('#title').textContent='Leave';if(isExt()){location.hash='more';re
  const mine=[...W.leaves.values()].filter(l=>l.email===S.email).sort((a,b)=>b.from.localeCompare(a.from));
  const pend=isMgr()||fin()?[...W.leaves.values()].filter(l=>l.status==='Pending'&&l.email!==S.email).sort((a,b)=>a.from.localeCompare(b.from)):[];
  const away=isMgr()||fin()?[...W.leaves.values()].filter(l=>l.status==='Approved'&&l.to>=today()).sort((a,b)=>a.from.localeCompare(b.from)):[];
- const row=(l,act)=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${act?esc(uname(l.email))+' · ':''}${esc(l.type)}</b>${chip(l.status,l.status==='Approved'?'s-Won':l.status==='Rejected'?'s-Lost':'')}</div><div class="small">${esc(fdate(l.from))}${l.to!==l.from?' to '+esc(fdate(l.to)):''} · ${l.days} day${l.days==1?'':'s'}${l.half?' (half)':''}${l.type==='Unpaid leave'&&lopCut(l.email,l)&&(act||l.email===S.email||fin())?` · <b style="color:var(--red)">salary cut about ${inr(lopCut(l.email,l))}</b>`:''}</div>${l.reason?`<div class="small mut">${esc(l.reason)}</div>`:''}${l.decidedBy?`<div class="small mut">${esc(l.status)} by ${esc(uname(l.decidedBy))}${l.note?': '+esc(l.note):''}</div>`:''}
+ const row=(l,act)=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${act?esc(uname(l.email))+' · ':''}${esc(l.type)}</b>${stChip('leave',l.status)}</div><div class="small">${esc(fdate(l.from))}${l.to!==l.from?' to '+esc(fdate(l.to)):''} · ${l.days} day${l.days==1?'':'s'}${l.half?' (half)':''}${l.type==='Unpaid leave'&&lopCut(l.email,l)&&(act||l.email===S.email||fin())?` · <b style="color:var(--red)">salary cut about ${inr(lopCut(l.email,l))}</b>`:''}</div>${l.reason?`<div class="small mut">${esc(l.reason)}</div>`:''}${l.decidedBy?`<div class="small mut">${esc(l.status)} by ${esc(uname(l.decidedBy))}${l.note?': '+esc(l.note):''}</div>`:''}
   ${act?`<div style="display:flex;gap:8px;margin-top:8px"><button class="ghost" data-lv="${esc(l.id)}" data-st="Rejected" style="flex:1">Reject</button><button class="pri" data-lv="${esc(l.id)}" data-st="Approved" style="flex:1">Approve</button></div>`:l.status==='Pending'&&l.email===S.email?`<button class="ghost" data-lvx="${esc(l.id)}" style="margin-top:8px">Withdraw</button>`:''}</div>`;
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Leave</h2>
  ${quota||sq?`<div class="kpis"><div class="kpi"><b>${quota-leaveUsed(S.email,yr,'Paid leave')}</b><span>Paid leave left (${yr})</span></div><div class="kpi"><b>${sq-leaveUsed(S.email,yr,'Sick leave')}</b><span>Sick leave left</span></div><div class="kpi"><b>${leaveUsed(S.email,yr,'Unpaid leave')}</b><span>Unpaid taken</span></div></div>`:(()=>{const mo=today().slice(0,7),um=mine.filter(l=>l.status==='Approved'&&l.type==='Unpaid leave'&&l.from.startsWith(mo));return `<div class="kpis"><div class="kpi"><b>${leaveUsed(S.email,yr,'Unpaid leave')}</b><span>Unpaid days (${yr})</span></div><div class="kpi"><b>${um.reduce((x,l)=>x+(+l.days||0),0)}</b><span>Unpaid this month</span></div><div class="kpi red"><b style="font-size:19px">${inr(um.reduce((x,l)=>x+lopCut(S.email,l),0))}</b><span>Salary cut this month</span></div></div>`})()}
