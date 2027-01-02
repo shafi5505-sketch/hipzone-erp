@@ -547,7 +547,7 @@ async function post(t,quiet){
  const dr=t.lines.reduce((s,l)=>s+l.dr,0),cr=t.lines.reduce((s,l)=>s+l.cr,0);
  if(!t.lines.length||Math.abs(dr-cr)>0.01){toast('Entry does not balance');return false}
  if(A.meta.lockDate&&t.date<=A.meta.lockDate&&t.type!=='opening'){toast('That month is locked (up to '+fdate(A.meta.lockDate)+')');return false}
- t.amt=r2(t.amtFix!=null?t.amtFix:dr);delete t.amtFix;t.by=S.email;t.who=whoOf(t);t.createdAt=Date.now();if(isFieldTx(t))t.field=true;
+ t.amt=r2(t.amtFix!=null?t.amtFix:dr);delete t.amtFix;if(!t.vno&&VPRE[t.type]){const vn=await nextVno(t.type,t.date);if(vn)t.vno=vn}t.by=S.email;t.who=whoOf(t);t.createdAt=Date.now();if(isFieldTx(t))t.field=true;
  const id=fs.collection('txns').doc().id;
  try{await fs.collection('txns').doc(id).set(t);logSave('txns',id,t,null);if(LOCAL){A.txns.set(id,{...t,id});A.ver++}if(!quiet)toast('Saved');return id}catch(e){toast('Could not save: '+(e.message||e));return false}}
 const _pq=new Map();function portalSoon(id){clearTimeout(_pq.get(id));_pq.set(id,setTimeout(()=>{_pq.delete(id);syncPortal(id)},2500))}
@@ -555,7 +555,16 @@ async function saveDoc(c,id,data){const prev=localDoc(c,id);try{await fs.collect
  // a customer added or their phone changed: make their OTP page right away
  if(c==='parties'&&(data.kind==='customer'||'phone' in data||'phone2' in data||'name' in data||'contacts' in data))portalSoon(id);return true}catch(e){toast('Could not save: '+(e.message||e));return false}}
 function nextNo(prefix,type,key='no'){const y=new Date().getFullYear(),p=`${prefix}-${y}-`;let m=0;for(const t of A.txns.values())if(t.type===type&&String(t[key]||'').startsWith(p))m=Math.max(m,parseInt(String(t[key]).slice(p.length))||0);return p+String(m+1).padStart(3,'0')}
-function nextProj(){const y=new Date().getFullYear(),p=`PRJ-${y}-`;let m=0;for(const x of A.projects.values())if(String(x.code||'').startsWith(p))m=Math.max(m,parseInt(x.code.slice(p.length))||0);return p+String(m+1).padStart(3,'0')}
+// Document numbers: PREFIX-FY-serial, FY April to March (2026-27 = 2627). Numbers made before this keep their old form.
+const fyCode=(d=today())=>{const y=+d.slice(0,4),m=+d.slice(5,7),s=m>=4?y:y-1;return String(s%100).padStart(2,'0')+String((s+1)%100).padStart(2,'0')};
+function seqNext(prefix,list,pad=4){const p=`${prefix}-${fyCode()}-`;let m=0;for(const x of list){const v=String(x||'');if(v.startsWith(p))m=Math.max(m,parseInt(v.slice(p.length))||0)}return{p,n:m+1,pad}}
+const fmtNo=(o,k=0)=>o.p+String(o.n+k).padStart(o.pad,'0');
+function nextProj(){return fmtNo(seqNext('PRJ',[...A.projects.values()].map(x=>x.code)))}
+// Money vouchers: RV receipt, EX expense, PB purchase bill, PV vendor payment, CT transfer, SD salary due, SP salary payment, SI stock issue, JV journal, LN loans/assets. A shared counter keeps them unique for everyone.
+const VPRE={receipt:'RV',expense:'EX',vbill:'PB',vpay:'PV',transfer:'CT',salary:'SD',salpay:'SP',issue:'SI',journal:'JV',loan:'LN'};
+async function nextVno(type,date){const pre=VPRE[type];if(!pre)return'';const key=`${pre}-${fyCode(date||today())}`;
+ if(LOCAL){const n=pAll('txns').filter(t=>String(t.vno||'').startsWith(key+'-')).length+1;return key+'-'+String(n).padStart(4,'0')}
+ try{const ref=fs.collection('counters').doc(key);const n=await fs.runTransaction(async tx=>{const d=await tx.get(ref);const c=(d.exists?+d.data().n||0:0)+1;tx.set(ref,{n:c});return c});return key+'-'+String(n).padStart(4,'0')}catch(e){console.warn('voucher no',e);return''}}
 
 /* project & party figures */
 function projFig(id){let inv=0,rec=0,cost=0,adv=0;const pr=A.projects.get(id);
@@ -636,7 +645,7 @@ function siteDueCard(){const d=siteDues();if(!d.length)return'';const t=today(),
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="ghost" style="padding:6px 10px" data-sdrc="${esc(v.id)}">Record payment</button>${v.pay.st==='pending'&&ph?`<a class="ghost" style="padding:6px 10px;border-radius:10px;border:1px solid var(--line);text-decoration:none;font-weight:600" target="_blank" rel="noopener" href="https://wa.me/${esc(intl(ph))}?text=${msg}">WhatsApp reminder</a>`:''}${v.pay.st==='pending'?`<button class="ghost" style="padding:6px 10px" data-sddt="${esc(v.id)}">New date</button>`:''}<button class="ghost" style="padding:6px 10px" data-sdx="${esc(v.id)}">Not due</button></div></div>`}).join('')}</div>`}
 function txList(arr,acct){if(!arr.length)return'<div class="card empty">No entries yet.</div>';
  return `<div class="card" style="padding:4px 10px">${arr.map(t=>{const amt=acct?t.lines.filter(l=>l.a===acct).reduce((s,l)=>s+l.dr-l.cr,0):t.amt;
-  return `<div style="display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer" data-tx="${esc(t.id)}"><div style="flex:1"><b style="font-size:14px">${esc(TTYPES[t.type]||t.type)}</b> <span class="mut small">${esc(fdate(t.date))}</span><div class="small mut">${esc([t.party?A.parties.get(t.party)?.name:'',t.project?projName(t.project):'',t.cat,t.note].filter(Boolean).join(' · '))}</div></div><div class="r" style="font-weight:700;color:${acct?(amt<0?'var(--red)':'var(--grn)'):'inherit'}">${inr(Math.abs(amt))}${acct?(amt<0?' out':' in'):''}</div></div>`}).join('')}</div>`}
+  return `<div style="display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer" data-tx="${esc(t.id)}"><div style="flex:1"><b style="font-size:14px">${esc(TTYPES[t.type]||t.type)}</b> <span class="mut small">${t.vno?esc(t.vno)+' · ':''}${esc(fdate(t.date))}</span><div class="small mut">${esc([t.party?A.parties.get(t.party)?.name:'',t.project?projName(t.project):'',t.cat,t.note].filter(Boolean).join(' · '))}</div></div><div class="r" style="font-weight:700;color:${acct?(amt<0?'var(--red)':'var(--grn)'):'inherit'}">${inr(Math.abs(amt))}${acct?(amt<0?' out':' in'):''}</div></div>`}).join('')}</div>`}
 
 V.mycash=()=>{const me='cash:'+S.email,b=bal(me);const mine=pAll('txns').filter(t=>t.lines.some(l=>l.a===me||l.a==='emp:'+S.email)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
  const sal=-bal('emp:'+S.email);
@@ -756,7 +765,7 @@ function downloadInvoice(t){const p=A.parties.get(t.party)||{},inter=p.state&&p.
 // Service money with no GST bill: move it from the customer's advance to service income.
 async function toServiceIncome(list){for(const t of list){const lines=(t.lines||[]).map(l=>({a:/^cust:/.test(l.a)&&+l.cr?'inc:Service':l.a,dr:+l.dr||0,cr:+l.cr||0}));await saveDoc('txns',t.id,{lines,nogst:true});if(LOCAL){Object.assign(t,{lines,nogst:true});A.ver++}}}
 // Simple receipt slip (not a tax invoice), shared as a PDF.
-async function receiptSlip(t){const co=A.meta.company||{},c=A.parties.get(t.party)||{},v=t.visit?W.visits.get(t.visit):null,no='RCPT-'+String(t.id||'').slice(-6).toUpperCase();
+async function receiptSlip(t){const co=A.meta.company||{},c=A.parties.get(t.party)||{},v=t.visit?W.visits.get(t.visit):null,no=t.vno||('RCPT-'+String(t.id||'').slice(-6).toUpperCase());
  const el=document.createElement('div');el.style.cssText='position:fixed;left:-9999px;top:0;width:560px;background:#fff;color:#111;padding:28px;font:14px Arial';
  el.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:4px solid #c9a227;padding-bottom:10px"><div><img src="logo-receipt.png" alt="Hipzone Automation" style="height:54px;display:block"><div style="font-size:12px;color:#555;margin-top:4px">${esc(co.address||'Calicut, Kerala')}</div></div><div style="text-align:right"><div style="font-size:18px;font-weight:700">RECEIPT</div><div style="font-size:12px">${esc(no)}<br>${esc(fdate(t.date))}</div></div></div>
   <p style="margin:16px 0 6px">Received with thanks from <b>${esc(c.name||'')}</b>${c.phone?' ('+esc(c.phone)+')':''}</p>
@@ -765,7 +774,7 @@ async function receiptSlip(t){const co=A.meta.company||{},c=A.parties.get(t.part
   <p style="font-size:11px;color:#777;margin-top:18px">This is a payment receipt, not a tax invoice.</p><p style="margin-top:28px;text-align:right;font-size:12px">For Hipzone Automation</p>`;
  document.body.appendChild(el);await new Promise(ok=>{const im=el.querySelector('img');if(!im||im.complete)return ok();im.onload=im.onerror=ok;setTimeout(ok,3000)});try{await pdfOf(el,`Hipzone receipt ${no}`)}catch(e){toast('Could not make the slip: '+(e.message||e))}finally{el.remove()}}
 function txSheet(id){const t=A.txns.get(id);if(!t)return;const locked=A.meta.lockDate&&t.date<=A.meta.lockDate;
- openSheet(`<h3>${esc(TTYPES[t.type]||t.type)} · ${inr(t.amt)}</h3><p class="mut small" style="margin-top:-6px">${esc(fdate(t.date))} · by ${esc(uname(t.by))}${t.billNo?' · Bill '+esc(t.billNo):''}${t.no?' · '+esc(t.no):''}${t.due?' · due '+esc(fdate(t.due)):''}</p>
+ openSheet(`<h3>${esc(TTYPES[t.type]||t.type)} · ${inr(t.amt)}</h3><p class="mut small" style="margin-top:-6px">${t.vno?'<b>'+esc(t.vno)+'</b> · ':''}${esc(fdate(t.date))} · by ${esc(uname(t.by))}${t.billNo?' · Bill '+esc(t.billNo):''}${t.no?' · '+esc(t.no):''}${t.due?' · due '+esc(fdate(t.due)):''}</p>
  ${t.note?`<p>${esc(t.note)}</p>`:''}<table><thead><tr><th>Account</th><th class="r">In / Dr</th><th class="r">Out / Cr</th></tr></thead><tbody>${t.lines.map(l=>`<tr><td>${esc(accName(l.a))}</td><td class="r">${l.dr?inr(l.dr):''}</td><td class="r">${l.cr?inr(l.cr):''}</td></tr>`).join('')}</tbody></table>
  ${t.project?`<p class="small">Project: <a href="#project=${esc(t.project)}">${esc(projName(t.project))}</a></p>`:''}
  <div style="display:flex;gap:8px;margin-top:12px">${t.type==='invoice'?'<button class="ghost" id="txinv">Download invoice</button>':''}${t.type==='receipt'?'<button class="ghost" id="txslip">Receipt slip</button>':''}${t.type==='receipt'&&t.svc&&!t.nogst&&fin()&&!locked?'<button class="ghost" id="txng">Count as service income</button>':''}${fin()&&!locked?'<button class="danger" id="txdel">Delete entry</button>':''}${locked?'<span class="mut small">Month locked</span>':''}</div>`);
@@ -786,7 +795,7 @@ V.ledger=a=>{$('#title').textContent='Ledger';const isBank=a.startsWith('bank:')
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>${esc(accName(a))}</h2>
  <div class="kpis" style="grid-template-columns:${isBank?'1fr 1fr 1fr':'1fr'}"><div class="kpi"><b>${inr(run)}</b><span>Balance in app</span></div>${isBank?`<div class="kpi"><b>${inr(cl)}</b><span>Ticked against statement</span></div><div class="kpi ${sb!==''&&Math.abs(sb-cl)>0.5?'red':''}"><b>${sb===''?'—':inr(sb-cl)}</b><span>Difference</span></div>`:''}</div>
  ${isBank&&fin()?`<div class="card"><b>Bank reconciliation</b><p class="mut small" style="margin:4px 0 8px">Tick each entry that appears in the ${esc(accName(a))} statement, then type the statement's closing balance. A difference of ₹0 means the books match the bank.</p><input id="stmt" type="number" step="any" placeholder="Statement closing balance" value="${esc(sb)}"></div>`:''}
- <div class="card" style="padding:4px 10px">${rows.map(({t,amt,run,c})=>`<div style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)">${isBank&&fin()?`<input type="checkbox" data-clr="${esc(t.id)}" ${c?'checked':''} style="width:22px;min-height:22px" aria-label="Matches statement">`:''}<div style="flex:1;cursor:pointer" data-tx="${esc(t.id)}"><b style="font-size:14px">${esc(TTYPES[t.type]||t.type)}</b> <span class="mut small">${esc(fdate(t.date))}</span><div class="small mut">${esc([t.party?A.parties.get(t.party)?.name:'',t.cat,t.note].filter(Boolean).join(' · '))}</div></div><div class="r"><b style="color:${amt<0?'var(--red)':'var(--grn)'}">${amt<0?'−':'+'}${inr(Math.abs(amt))}</b><div class="small mut">${inr(run)}</div></div></div>`).join('')||'<p class="mut">No entries.</p>'}</div>`;
+ <div class="card" style="padding:4px 10px">${rows.map(({t,amt,run,c})=>`<div style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)">${isBank&&fin()?`<input type="checkbox" data-clr="${esc(t.id)}" ${c?'checked':''} style="width:22px;min-height:22px" aria-label="Matches statement">`:''}<div style="flex:1;cursor:pointer" data-tx="${esc(t.id)}"><b style="font-size:14px">${esc(TTYPES[t.type]||t.type)}</b> <span class="mut small">${t.vno?esc(t.vno)+' · ':''}${esc(fdate(t.date))}</span><div class="small mut">${esc([t.party?A.parties.get(t.party)?.name:'',t.cat,t.note].filter(Boolean).join(' · '))}</div></div><div class="r"><b style="color:${amt<0?'var(--red)':'var(--grn)'}">${amt<0?'−':'+'}${inr(Math.abs(amt))}</b><div class="small mut">${inr(run)}</div></div></div>`).join('')||'<p class="mut">No entries.</p>'}</div>`;
  const st=$('#stmt');if(st)st.oninput=()=>{A._stmt=A._stmt||{};A._stmt[a]=st.value===''?'':+st.value;const k=$('#view .kpi:nth-child(3) b');if(k)k.textContent=st.value===''?'—':inr(+st.value-cl)}};
 
 /* ---------- projects ---------- */
@@ -1260,12 +1269,12 @@ V.assign=()=>{$('#title').textContent='Schedule by technician';if(!canSched()){l
  $('#as_add').onclick=()=>{const last=rows.length?rows[rows.length-1].time:(mine.length?mine[mine.length-1].time:'08:00');rows.push(asRow(asNext(last)));V.assign();setTimeout(()=>{const q=v$.querySelectorAll('[data-q]');q[q.length-1]?.focus()},50)};
  $('#as_go').onclick=async()=>{const todo=rows.filter(r=>r.name);if(!todo.length){toast('Add at least one site');return}
   if(!leaveWarn([...new Set([tech,...todo.flatMap(r=>r.helpers)])],day)){unbusy();return}
-  const g=$('#as_go');g.disabled=true;let jn=parseInt(nextJobNo().replace(/\D/g,'')),made=[];
+  const g=$('#as_go');g.disabled=true;let jk=0,made=[];const js0=seqNext('JOB',[...W.visits.values()].map(v=>v.no));
   for(const r of todo){let party=r.party;
    if(!party){const ex=pAll('parties').find(x=>x.kind==='customer'&&((r.phone&&x.phone===r.phone)||x.name.toLowerCase()===r.name.toLowerCase()));
     if(ex)party=ex.id;else{party=fs.collection('parties').doc().id;const pd={name:r.name,phone:r.phone||'',kind:'customer',state:'Kerala',leadId:r.lead||'',...leadContacts(r.lead),createdAt:Date.now()};await saveDoc('parties',party,pd);if(LOCAL)A.parties.set(party,{id:party,...pd})}}
    if(r.oc&&digits(r.oc.phone).length>=8){const ph=digits(r.oc.phone);await addContact(party,{name:(r.oc.name||'').trim(),rel:r.oc.rel||'Relative',phone:ph.length===10?'91'+ph:ph,login:true})}
-   const px=A.projects.get(r.project),title=r.cat+(r.det.trim()?': '+r.det.trim():''),id=fs.collection('visits').doc().id,no='JOB-'+String(jn++).padStart(4,'0');
+   const px=A.projects.get(r.project),title=r.cat+(r.det.trim()?': '+r.det.trim():''),id=fs.collection('visits').doc().id,no=fmtNo(js0,jk++);
    const doc={party,custName:r.name,phone:r.phone||'',project:r.project||'',pcode:px?.code||'',pname:px?.name||'',title,purpose:title,cat:r.cat,kind:r.cat==='Inspection'?'inspection':r.cat==='Meeting'?'meeting':'visit',priority:r.pri||'Medium',diff:r.diff||defDiff(r.cat),est:+r.est||stdH(r.cat,r.diff),
     date:day,time:r.time,site:(r.site||px?.site||'').trim(),map:normMap(r.map||px?.map||A.parties.get(party)?.map||''),who:[tech,...r.helpers.filter(x=>x!==tech)],notes:(r.notes||'').trim(),no,status:'planned',by:S.email,createdAt:Date.now(),assignedBy:S.email,assignedAt:Date.now()};
    await saveDoc('visits',id,doc);if(LOCAL)W.visits.set(id,{...doc,id});made.push(doc)}
@@ -1387,7 +1396,7 @@ const fdur=ms=>{const m=Math.max(0,Math.round(ms/60000));return `${Math.floor(m/
 const spent=v=>(v.segs||[]).reduce((s,x)=>s+((x.e||Date.now())-x.s),0);
 const running=v=>{const g=v.segs||[];return g.length&&!g[g.length-1].e};
 function getGeo(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy)}),()=>res(null),{enableHighAccuracy:true,timeout:15000,maximumAge:60000})})}
-function nextJobNo(){let m=0;for(const v of W.visits.values()){const n=parseInt(String(v.no||'').replace(/\D/g,''));if(n>m)m=n}return 'JOB-'+String(m+1).padStart(4,'0')}
+function nextJobNo(k=0){return fmtNo(seqNext('JOB',[...W.visits.values()].map(v=>v.no)),k)}
 
 /* ---------- subscriptions & alerts ---------- */
 const _subWork0=subWork;
@@ -1634,9 +1643,9 @@ function jobSheet(pid=null,v=null){const tk=v?null:S.jobFromTicket;S.jobFromTick
   const pj=$('#jb_p').value,px=A.projects.get(pj),cat=$('#jb_c').value;
   const base={party,custName:sel.name,phone:sel.phone||'',project:pj,pcode:px?.code||'',pname:px?.name||'',title,purpose:title,cat,kind:cat==='Inspection'?'inspection':cat==='Meeting'?'meeting':'visit',priority:$('#jb_pr .on').dataset.v,diff:$('#jb_df .on')?.dataset.v||defDiff(cat),est:+$('#jb_e').value||stdH(cat,$('#jb_df .on')?.dataset.v||defDiff(cat)),time:$('#jb_tm').value,site:$('#jb_s').value.trim(),map:normMap($('#jb_m').value),who:w,notes:$('#jb_n').value.trim(),...(tk?{ticket:tk.id,tno:tk.no}:{})};
   if(v){const asg=v.status==='request';const nd=$('#jb_d').value;await saveDoc('visits',v.id,{...base,date:nd,...(!asg&&nd!==v.date?{hist:[...(v.hist||[]),{t:Date.now(),by:S.email,act:'reschedule',from:v.date,to:nd}]}:{}),...(asg?{status:'planned',no:nextJobNo(),assignedBy:S.email,assignedAt:Date.now()}:{})});closeSheet();toast(asg?'Assigned to '+w.map(uname).join(', '):'Saved');render(true);return}
-  const n=+$('#jb_r').value||1;let no=nextJobNo(),num=parseInt(no.slice(4)),firstId='';
+  const n=+$('#jb_r').value||1;const js1=seqNext('JOB',[...W.visits.values()].map(v=>v.no));let no=fmtNo(js1),firstId='';
   for(let i=0;i<n;i++){const d=new Date($('#jb_d').value+'T00:00');d.setMonth(d.getMonth()+i);const id=fs.collection('visits').doc().id;if(!firstId)firstId=id;
-   const doc={...base,no:'JOB-'+String(num+i).padStart(4,'0'),date:ymd(d),status:'planned',by:S.email,createdAt:Date.now()};await saveDoc('visits',id,doc);if(LOCAL)W.visits.set(id,{...doc,id})}
+   const doc={...base,no:fmtNo(js1,i),date:ymd(d),status:'planned',by:S.email,createdAt:Date.now()};await saveDoc('visits',id,doc);if(LOCAL)W.visits.set(id,{...doc,id})}
   if(tk){const e={t:Date.now(),by:S.email,text:`Job ${no} assigned to ${w.map(uname).join(', ')} for ${fdate($('#jb_d').value)}`};await saveDoc('tickets',tk.id,{status:'Assigned',log:[...(tk.log||[]),e]})}
   const msg=`*New job ${no}*${tk?' ('+tk.no+')':''}\n${sel.name}${sel.phone?' · '+sel.phone:''}\n${title}\n${fdate($('#jb_d').value)} ${$('#jb_tm').value}\n${base.site}${base.map?'\n'+base.map:''}\nOpen in app: ${location.origin+location.pathname}#job=${firstId}`;
   openSheet(`<h3>${n>1?n+' jobs created':'Job '+no+' created'}</h3><p class="mut">${esc(w.map(uname).join(', '))} will see it in Today and Jobs. Send it on WhatsApp too so they know right away.</p><a class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;text-decoration:none;font-weight:700" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Send on WhatsApp</a><button class="ghost" style="width:100%;margin-top:8px" onclick="closeSheet()">Done</button>`);render(true)}}
@@ -1753,7 +1762,7 @@ function autoBill(x){const b=$('#tk_b');if(!b)return;const w=wState(x),v=w==='am
  let n=$('#tk_wn');if(!n){b.insertAdjacentHTML('afterend','<p class="small mut" id="tk_wn" style="margin:-6px 0 10px"></p>');n=$('#tk_wn')}n.textContent=x?wLabel(x)+'. Billing set to '+v+', change it if needed.':''}
 const tOpen=t=>!['Resolved','Closed'].includes(t.status);
 const tJobs=id=>[...W.visits.values()].filter(v=>v.ticket===id&&v.status!=='cancelled');
-function nextTicketNo(){let m=0;for(const t of W.tickets.values()){if(!/^TKT/i.test(t.no||''))continue;const n=parseInt(String(t.no||'').replace(/\D/g,''));if(n>m)m=n}return 'TKT-'+String(m+1).padStart(4,'0')}
+function nextTicketNo(){return fmtNo(seqNext('TKT',[...W.tickets.values()].map(t=>t.no)))}
 const ageTxt=ms=>{const h=Math.floor((Date.now()-ms)/36e5);return h<24?h+'h':Math.floor(h/24)+'d'};
 const workHdr=cur=>`<div class="chips" style="display:flex;gap:6px;margin-bottom:10px">${[['jobs','Jobs'],['tickets','Tickets'],['rma','Warranty'],['projects','Projects']].map(([h,l])=>`<a href="#${h}" style="text-decoration:none"><button class="${h===cur?'on':''}">${l}</button></a>`).join('')}</div>`;
 

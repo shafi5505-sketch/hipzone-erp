@@ -106,6 +106,13 @@ service cloud.firestore {
       allow update: if fin() || seesAll();
     }
     // Attendance: each person writes their own punch; managers and accounts see all
+    // Shared counters for voucher numbers (RV-2627-0001...). Only ever goes up by one.
+    match /counters/{id} {
+      allow read: if internal();
+      allow create: if internal() && request.resource.data.n == 1;
+      allow update: if internal() && request.resource.data.n == resource.data.n + 1;
+      allow delete: if false;
+    }
     // Activity log: everyone's actions are written here; only admins read it; nobody edits or removes it
     match /logs/{id} {
       allow create: if internal() && request.resource.data.by == myEmail();
