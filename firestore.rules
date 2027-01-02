@@ -153,8 +153,10 @@ service cloud.firestore {
     // Leave: staff apply for themselves; managers and accounts approve
     match /leaves/{id} {
       allow read: if fin() || seesAll() || sched() || (internal() && resource.data.email == myEmail());
-      allow create: if internal() && request.resource.data.email == myEmail()
-        && (request.resource.data.status == 'Pending' || isAdmin());
+      allow create: if (internal() && request.resource.data.email == myEmail()
+        && (request.resource.data.status == 'Pending' || isAdmin()))
+        // managers and accounts can mark leave for anyone (taken without applying)
+        || ((fin() || seesAll()) && request.resource.data.status == 'Approved' && request.resource.data.decidedBy == myEmail());
       allow update: if fin() || seesAll();
       allow delete: if isAdmin() || (internal() && resource.data.email == myEmail() && resource.data.status == 'Pending');
     }
