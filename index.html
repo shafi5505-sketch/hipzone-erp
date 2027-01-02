@@ -241,10 +241,18 @@ function render(force){const r=route();
  else if(r.startsWith('edit='))V.form(r.slice(5));else if(r.startsWith('lead='))V.lead(r.slice(5));
  else if(r==='reports')V.reports();else if(r==='more')V.more();else if(r==='money')V.money();else if(r.startsWith('entry='))V.entry(r.slice(6));else if(r==='accounts')V.accounts();else if(r.startsWith('ledger='))V.ledger(decodeURIComponent(r.slice(7)));else if(r==='projects')V.projects();else if(r==='jobs')V.jobs();else if(r==='assign')V.assign();else if(r==='tickets')V.tickets();else if(r.startsWith('ticket='))V.ticket(r.slice(7));else if(r==='leave')V.leave();else if(r.startsWith('job='))V.job(r.slice(4));else if(r==='attendance')V.attendance();else if(r==='stdhours')V.stdhours();else if(r==='fieldpay')V.fieldpay();else if(r==='dayrep')V.dayrep();else if(r==='activity')V.activity();else if(r==='analytics')V.analytics();else if(r==='rma')V.rma();else if(r.startsWith('project='))V.project(r.slice(8));else if(r.startsWith('parties='))V.parties(r.slice(8));else if(r.startsWith('party='))V.party(r.slice(6));else if(r==='items')V.items();else if(r==='payroll')V.payroll();else if(r==='accrep')V.accrep();else if(r==='accset')V.accset();else if(r==='team')V.team();else if(r==='import')V.imp();else V.today();
  if($('#punch_in')||$('#punch_out')||$('#punch_odo'))bindPunch();
+ recHistory(r);
  const ij=$('#idle_job');if(ij)ij.onclick=()=>jobSheet();
  if(!force)scrollTo(0,y)}
 addEventListener('hashchange',()=>{closeSheet();if(!route().startsWith('entry='))S.prefill=null;render(true);scrollTo(0,0)});
 $('#refresh').onclick=()=>{render(true);toast('Up to date')};
+
+// History card on record pages (admins): the activity log for this customer, project, job, ticket or lead.
+const _rh={};function recHistory(r){if(!isAdmin())return;const m=r.match(/^(party|project|job|ticket|lead)=(.+)$/);if(!m)return;const col={party:'parties',project:'projects',job:'visits',ticket:'tickets',lead:'leads'}[m[1]],id=m[2];
+ const v=$('#view');if(!v||$('#rec_hist'))return;const box=document.createElement('div');box.id='rec_hist';box.className='card';box.innerHTML='<b>History</b><div class="small mut">Loading…</div>';v.appendChild(box);
+ const show=L=>{const A2={create:'Added',update:'Changed',delete:'Deleted'};box.innerHTML=`<div style="display:flex;justify-content:space-between"><b>History</b><a class="small" href="#activity">Activity log</a></div>`+(L.length?L.slice(0,30).map(l=>`<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(A2[l.act]||l.act)}</b> by ${esc(uname(l.by))} · <span class="mut">${esc(fwhen(l.t))}</span>${l.act==='update'&&l.after?'<div class="mut">'+Object.keys(l.after).slice(0,5).map(k=>esc(k)).join(', ')+'</div>':''}</div>`).join(''):'<div class="small mut">No changes logged yet (the log started on 2 Jan 2027).</div>')};
+ const key=col+'/'+id;if(_rh[key]&&Date.now()-_rh[key].t<30000){show(_rh[key].L);return}
+ fs.collection('logs').where('col','==',col).where('id','==',id).limit(100).get().then(sn=>{let L=sn.docs.map(x=>x.data());if(LOCAL)L=L.filter(l=>l.col===col&&l.id===id);L.sort((a,b)=>b.t-a.t);_rh[key]={t:Date.now(),L};if(document.body.contains(box))show(L)}).catch(e=>{box.innerHTML='<b>History</b><div class="small mut">Could not load: '+esc(e.message||e)+'</div>'})}
 
 /* ================= components ================= */
 function dueBadge(l){if(!isOpen(l))return chip(l.stage,'s-'+l.stage.split(' ')[0]);if(!l.next)return '<span class="due over">No follow-up</span>';
@@ -529,7 +537,7 @@ const logVal=v=>{try{const j=JSON.stringify(v);return j&&j.length>600?'[long val
 function logLabel(c,d,id){d=d||{};return String(d.name||d.custName||d.title||(d.no&&d.custName?d.no+' '+d.custName:d.no)||d.code||(c==='txns'?(TTYPES[d.type]||d.type||'entry')+(d.amt?' '+inr(d.amt):''):'')||(c==='users'?id:'')||id).slice(0,80)}
 function logAct(act,c,id,o={}){if(LOGSKIP.has(c)||!S.email)return;if(c==='punches'&&o.after&&Object.keys(o.after).every(k=>k==='pts'))return;
  const d={t:Date.now(),by:S.email,act,col:c,id:String(id||''),label:o.label||'',...(o.before?{before:o.before}:{}),...(o.after?{after:o.after}:{}),...(o.note?{note:o.note}:{})};
- try{fs.collection('logs').doc().set(d).catch(()=>{})}catch(e){}}
+ try{fs.collection('logs').doc().set(d).catch(()=>{})}catch(e){}try{delete _rh[c+'/'+id]}catch(e){}}
 function logSave(c,id,data,prev){if(LOGSKIP.has(c))return;if(!prev){const a={};for(const[k,v]of Object.entries(data||{}))a[k]=logVal(v);logAct('create',c,id,{label:logLabel(c,data,id),after:a});return}
  const b={},a={};for(const[k,v]of Object.entries(data||{})){if(['updatedAt','editedAt','editedBy'].includes(k))continue;const blank=x=>x===undefined||x===null||x==='';let same=blank(prev[k])&&blank(v);try{same=same||JSON.stringify(prev[k])===JSON.stringify(v)}catch(e){}if(!same){b[k]=prev[k]===undefined?null:logVal(prev[k]);a[k]=logVal(v)}}
  if(Object.keys(a).length)logAct('update',c,id,{label:logLabel(c,{...prev,...data},id),before:b,after:a})}
