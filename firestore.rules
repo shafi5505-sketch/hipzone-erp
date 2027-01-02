@@ -113,11 +113,13 @@ service cloud.firestore {
       allow update: if internal() && request.resource.data.n == resource.data.n + 1;
       allow delete: if false;
     }
-    // Activity log: everyone's actions are written here; only admins read it; nobody edits or removes it
+    // Activity log: everyone's actions are written here; only admins read or remove entries; nobody edits them
     match /logs/{id} {
       allow create: if internal() && request.resource.data.by == myEmail();
       allow read: if isAdmin();
-      allow update, delete: if false;
+      // admins may remove entries, but never the "log entries removed" notes
+      allow delete: if isAdmin() && resource.data.act != 'log-deleted';
+      allow update: if false;
     }
     match /punches/{id} {
       allow read: if fin() || seesAll() || sched() || (internal() && resource.data.email == myEmail());

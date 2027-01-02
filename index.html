@@ -244,6 +244,18 @@ function render(force){const r=route();
  recHistory(r);
  const ij=$('#idle_job');if(ij)ij.onclick=()=>jobSheet();
  if(!force)scrollTo(0,y)}
+// The + button opens quick actions for the person's role; "New lead" still opens the lead form.
+function quickAdd(){const Q=[],q=(ic,t,fn,ok=true)=>{if(ok)Q.push([ic,t,fn])};const sales=['admin','manager','sales'].includes(S.me?.role)||fin();
+ q('👤','New lead',()=>{location.hash='add'},!isExt()&&sales);
+ q('🛠️','New job',()=>jobSheet(),canSched());q('📅','Schedule by technician',()=>{location.hash='assign'},canSched());
+ q('🎫','New ticket',()=>ticketSheet(),!isExt());q('📁','New project',()=>projSheet(),canPM());
+ q('💰','Payment received',()=>{location.hash='entry=receipt'},!isExt());q('🧾','Expense',()=>{location.hash='entry=expense'},!isExt());
+ q('📦','Vendor bill',()=>{location.hash='entry=vbill'},fin());q('🔁','Transfer',()=>{location.hash='entry=transfer'},!isExt());
+ q('📝','Quotation',()=>window.open('quote/','_blank'),sales);q('🌴','Apply leave',()=>{location.hash='leave'},!isExt());
+ if(Q.length<=1&&Q[0]){Q[0][2]();return}
+ openSheet(`<h3>Add</h3><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${Q.map(([ic,t],i)=>`<button type="button" class="ghost" data-qa="${i}" style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;min-height:84px"><span style="font-size:24px">${ic}</span><span class="small" style="font-weight:600;text-align:center">${t}</span></button>`).join('')}</div>`);
+ $('#sheet').onclick=e=>{const b=e.target.closest('[data-qa]');if(!b)return;const f=Q[+b.dataset.qa][2];closeSheet();setTimeout(f,60)}}
+document.addEventListener('click',e=>{const a=e.target.closest('#tabs [data-r="add"]');if(!a)return;e.preventDefault();quickAdd()},true);
 addEventListener('hashchange',()=>{closeSheet();if(!route().startsWith('entry='))S.prefill=null;render(true);scrollTo(0,0)});
 $('#refresh').onclick=()=>{render(true);toast('Up to date')};
 
@@ -1512,21 +1524,26 @@ V.activity=()=>{$('#title').textContent='Activity log';if(!isAdmin()){location.h
  const d=S.alDay||today(),who=S.alWho||'',ty=S.alType||'',from=new Date(d+'T00:00').getTime(),to=from+864e5;
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Activity log</h2>
  <div class="row2"><label class="f">Day<input type="date" id="al_d" value="${esc(d)}"></label><label class="f">Person<select id="al_w"><option value="">Everyone</option>${[...S.users.entries()].map(([e,u])=>`<option value="${esc(e)}"${e===who?' selected':''}>${esc(u.name||e)}</option>`).join('')}</select></label></div>
- <div class="pick" id="al_t" style="margin-bottom:8px">${[['','All'],['create','Added'],['update','Changed'],['delete','Deleted'],['import','Imports'],['login','Logins']].map(([k,l])=>`<button type="button" data-v="${k}" class="${k===ty?'on':''}">${l}</button>`).join('')}</div>
- <div id="al_list"><div class="card empty small">Loading…</div></div><p class="small mut">Kept from 2 Jan 2027. Entries can't be edited or removed, even by an admin.</p>`;
+ <div class="pick" id="al_t" style="margin-bottom:8px">${[['','All'],['create','Added'],['update','Changed'],['delete','Deleted'],['import','Imports'],['login','Logins'],['log-deleted','Removed']].map(([k,l])=>`<button type="button" data-v="${k}" class="${k===ty?'on':''}">${l}</button>`).join('')}</div>
+ <div id="al_list"><div class="card empty small">Loading…</div></div><button class="ghost" id="al_clr" style="width:100%;margin-top:6px;color:var(--red)">Remove the entries shown</button><p class="small mut">Kept from 2 Jan 2027. An admin can remove entries; each removal leaves a "Log entries removed" line that cannot be removed, so the log always shows that something was taken out.</p>`;
  $('#al_d').onchange=e=>{S.alDay=e.target.value||today();V.activity()};$('#al_w').onchange=e=>{S.alWho=e.target.value;V.activity()};
  $('#al_t').onclick=e=>{const b=e.target.closest('[data-v]');if(b){S.alType=b.dataset.v;V.activity()}};
  const C={parties:'Party',projects:'Project',txns:'Money entry',visits:'Job',tickets:'Ticket',leads:'Lead',users:'Team',leaves:'Leave',punches:'Attendance',products:'Stock item',meta:'Settings',docs:'Document',quotations:'Quotation',session:'Login',opening:'Import'};
- const A2={create:'Added',update:'Changed',delete:'Deleted',login:'Logged in',import:'Imported'};
+ const A2={create:'Added',update:'Changed',delete:'Deleted',login:'Logged in',import:'Imported','log-deleted':'Log entries removed'};
  const link=l=>({parties:'party=',projects:'project=',visits:'job=',tickets:'ticket=',leads:'lead='}[l.col]||'')+l.id;
  fs.collection('logs').where('t','>=',from).where('t','<',to).orderBy('t','desc').limit(500).get().then(sn=>{if(route()!=='activity')return;
   let L=sn.docs.map(x=>({...x.data(),_id:x.id}));if(LOCAL)L=L.filter(l=>l.t>=from&&l.t<to).sort((a,b)=>b.t-a.t);if(who)L=L.filter(l=>l.by===who);if(ty)L=L.filter(l=>l.act===ty);W._al=L;
   const fv=v=>v==null?'—':typeof v==='object'?esc(JSON.stringify(v)).slice(0,160):esc(String(v)).slice(0,160);
   $('#al_list').innerHTML=L.length?L.map((l,i)=>{const ch=l.after&&l.act==='update'?Object.keys(l.after).slice(0,6).map(k=>`<div class="small"><span class="mut">${esc(k)}:</span> ${fv(l.before?.[k])} → <b>${fv(l.after[k])}</b></div>`).join(''):'';
    const undo=l.act==='delete'&&l.before?`<button class="ghost small" data-alu="${i}" style="padding:4px 10px;min-height:0">Restore</button>`:l.act==='update'&&l.before?`<button class="ghost small" data-alu="${i}" style="padding:4px 10px;min-height:0">Undo change</button>`:l.act==='create'&&!['session','opening','users','meta'].includes(l.col)?`<button class="ghost small" data-alu="${i}" style="padding:4px 10px;min-height:0;color:var(--red)">Delete this</button>`:'';
-   return `<div class="card" style="padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b style="color:${l.act==='delete'?'var(--red)':l.act==='create'?'var(--grn)':'inherit'}">${esc(A2[l.act]||l.act)}</b> ${esc(C[l.col]||l.col)} · ${link(l)!==l.id?`<a href="#${esc(link(l))}">${esc(l.label||l.id)}</a>`:esc(l.label||l.id)}</div><span class="small mut" style="white-space:nowrap">${esc(new Date(l.t).toTimeString().slice(0,5))}</span></div>
+   const rm=l.act!=='log-deleted'?`<button class="ghost small" data-alx="${i}" title="Remove this log entry" style="padding:4px 8px;min-height:0;margin-left:6px">🗑</button>`:'';
+   return `<div class="card" style="padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b style="color:${l.act==='delete'||l.act==='log-deleted'?'var(--red)':l.act==='create'?'var(--grn)':'inherit'}">${esc(A2[l.act]||l.act)}</b> ${esc(C[l.col]||l.col)} · ${link(l)!==l.id?`<a href="#${esc(link(l))}">${esc(l.label||l.id)}</a>`:esc(l.label||l.id)}</div><span class="small mut" style="white-space:nowrap">${esc(new Date(l.t).toTimeString().slice(0,5))}${rm}</span></div>
     <div class="small mut">${esc(uname(l.by))}${l.note?' · '+esc(l.note).slice(0,140):''}</div>${ch}${undo?`<div style="margin-top:6px">${undo}</div>`:''}</div>`}).join(''):'<div class="card empty small">Nothing logged for this day and filter.</div>'}).catch(e=>{$('#al_list').innerHTML=`<div class="card small" style="color:var(--red)">Could not load the log: ${esc(e.message||e)}</div>`});
- $('#view').onclick=async e=>{if(route()!=='activity')return;const b=e.target.closest('[data-alu]');if(!b)return;const l=W._al[+b.dataset.alu];
+ const rmLogs=async L=>{L=L.filter(l=>l.act!=='log-deleted');if(!L.length)return;for(const l of L)await fs.collection('logs').doc(l._id).delete();
+  await fs.collection('logs').doc().set({t:Date.now(),by:S.email,act:'log-deleted',col:'logs',id:'',label:`${L.length} entr${L.length>1?'ies':'y'} from ${fdate(d)}`,note:L.slice(0,20).map(l=>`${uname(l.by)} ${l.act} ${l.label||l.id}`).join('; ').slice(0,900)});toast('Removed');setTimeout(V.activity,500)};
+ $('#al_clr').onclick=()=>{const L=(W._al||[]).filter(l=>l.act!=='log-deleted');if(!L.length){toast('Nothing to remove');return}if(confirm(`Remove ${L.length} log entries shown? A note of the removal stays in the log.`))rmLogs(L)};
+ $('#view').onclick=async e=>{if(route()!=='activity')return;const x=e.target.closest('[data-alx]');if(x){const l=W._al[+x.dataset.alx];if(confirm('Remove this log entry? A note of the removal stays in the log.'))rmLogs([l]);return}
+  const b=e.target.closest('[data-alu]');if(!b)return;const l=W._al[+b.dataset.alu];
   if(l.act==='delete'){if(!confirm(`Restore ${l.label||l.id}?`))return;const{id:_x,...doc}=l.before;await fs.collection(l.col).doc(l.id).set(doc);logAct('create',l.col,l.id,{label:l.label,note:'Restored from the activity log'});toast('Restored')}
   else if(l.act==='update'){if(!confirm(`Put back the old values on ${l.label||l.id}?`))return;const FV=window.firebase?.firestore?.FieldValue,o={};for(const[k,v]of Object.entries(l.before))o[k]=v===null?(FV?FV.delete():null):v;
    if(Object.values(l.before).some(v=>v==='[long value]')){toast('This change had a long value and cannot be undone here');return}if(!await saveDoc(l.col,l.id,o))return;toast('Change undone')}
