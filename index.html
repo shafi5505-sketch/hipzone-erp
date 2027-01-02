@@ -238,7 +238,7 @@ function render(force){const r=route();
  formOpen=false;
  if(r==='today'&&['technician','external'].includes(S.me.role))V.myday();else if(r==='today')V.today();else if(r==='leads')V.leads();else if(r==='add')V.form(null);
  else if(r.startsWith('edit='))V.form(r.slice(5));else if(r.startsWith('lead='))V.lead(r.slice(5));
- else if(r==='reports')V.reports();else if(r==='more')V.more();else if(r==='money')V.money();else if(r.startsWith('entry='))V.entry(r.slice(6));else if(r==='accounts')V.accounts();else if(r.startsWith('ledger='))V.ledger(decodeURIComponent(r.slice(7)));else if(r==='projects')V.projects();else if(r==='jobs')V.jobs();else if(r==='assign')V.assign();else if(r==='tickets')V.tickets();else if(r.startsWith('ticket='))V.ticket(r.slice(7));else if(r==='leave')V.leave();else if(r.startsWith('job='))V.job(r.slice(4));else if(r==='attendance')V.attendance();else if(r==='stdhours')V.stdhours();else if(r==='fieldpay')V.fieldpay();else if(r==='dayrep')V.dayrep();else if(r==='analytics')V.analytics();else if(r==='rma')V.rma();else if(r.startsWith('project='))V.project(r.slice(8));else if(r.startsWith('parties='))V.parties(r.slice(8));else if(r.startsWith('party='))V.party(r.slice(6));else if(r==='items')V.items();else if(r==='payroll')V.payroll();else if(r==='accrep')V.accrep();else if(r==='accset')V.accset();else if(r==='team')V.team();else if(r==='import')V.imp();else V.today();
+ else if(r==='reports')V.reports();else if(r==='more')V.more();else if(r==='money')V.money();else if(r.startsWith('entry='))V.entry(r.slice(6));else if(r==='accounts')V.accounts();else if(r.startsWith('ledger='))V.ledger(decodeURIComponent(r.slice(7)));else if(r==='projects')V.projects();else if(r==='jobs')V.jobs();else if(r==='assign')V.assign();else if(r==='tickets')V.tickets();else if(r.startsWith('ticket='))V.ticket(r.slice(7));else if(r==='leave')V.leave();else if(r.startsWith('job='))V.job(r.slice(4));else if(r==='attendance')V.attendance();else if(r==='stdhours')V.stdhours();else if(r==='fieldpay')V.fieldpay();else if(r==='dayrep')V.dayrep();else if(r==='activity')V.activity();else if(r==='analytics')V.analytics();else if(r==='rma')V.rma();else if(r.startsWith('project='))V.project(r.slice(8));else if(r.startsWith('parties='))V.parties(r.slice(8));else if(r.startsWith('party='))V.party(r.slice(6));else if(r==='items')V.items();else if(r==='payroll')V.payroll();else if(r==='accrep')V.accrep();else if(r==='accset')V.accset();else if(r==='team')V.team();else if(r==='import')V.imp();else V.today();
  if($('#punch_in')||$('#punch_out')||$('#punch_odo'))bindPunch();
  const ij=$('#idle_job');if(ij)ij.onclick=()=>jobSheet();
  if(!force)scrollTo(0,y)}
@@ -409,6 +409,7 @@ V.more=()=>{$('#title').textContent='More';
  ${isAdmin()?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#team"><b>Team</b><div class="mut small">Add staff emails and set who sees what</div></a><a class="card" style="display:block;text-decoration:none;color:inherit" href="#import"><b>Import leads</b><div class="mut small">Load the converted Google Sheet CRM file</div></a>`:''}
  ${!isExt()&&(isMgr()||fin())?`<a class="card" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--gold)" href="#analytics"><b>Analysis dashboard</b><div class="mut small">Money, sales, projects, field work and people, by period, with Excel download</div></a>`:''}
  ${!isExt()?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#leave"><b>Leave</b><div class="mut small">Apply for leave${isMgr()||fin()?', approve requests':''} and see your balance</div></a>`:''}
+ ${isAdmin()?'<a class="card" style="display:block;text-decoration:none;color:inherit" href="#activity"><b>Activity log</b><div class="mut small">Who added, changed or deleted what, logins and imports, with undo</div></a>':''}
  ${canSched()?'<a class="card" style="display:block;text-decoration:none;color:inherit" href="#dayrep"><b>Daily field report</b><div class="mut small">Each person\'s sites for a day: done, moved, cancelled, payment</div></a>':''}
  ${canSched()?'<a class="card" style="display:block;text-decoration:none;color:inherit" href="#stdhours"><b>Standard hours</b><div class="mut small">Hours per job type and difficulty, used for estimates and productivity</div></a>':''}
  ${isMgr()||fin()||canSched()?'<a class="card" style="display:block;text-decoration:none;color:inherit" href="#attendance"><b>Attendance & travel</b><div class="mut small">Punch in and out times, hours, km and jobs per person</div></a>':''}
@@ -516,6 +517,19 @@ function subAcc(){A.subs.forEach(u=>u&&u());A.subs=[];A.ready=false;subWork();
 // Field money: receipts and expenses tied to a job or to service work. Schedulers can read only these.
 const isFieldTx=t=>(t.type==='receipt'&&!!(t.visit||t.svc))||(t.type==='expense'&&!!(t.visit||['warranty','paidsvc'].includes(t.for)));
 function whoOf(t){const w=new Set([S.email]);for(const l of t.lines)if(/^(cash|emp):/.test(l.a)&&l.a!=='cash:office')w.add(l.a.split(':').slice(1).join(':'));return [...w]}
+/* ---------- activity log: who changed what, when. Append-only; admins read it. ---------- */
+const LOGSKIP=new Set(['logs','portal','portalPhone','pushTokens','portalReq']);
+function localDoc(c,id){try{const m={parties:A.parties,projects:A.projects,txns:A.txns,visits:W.visits,tickets:W.tickets,leaves:W.leaves,punches:W.punches,leads:S.leads,users:S.users}[c];
+ if(c==='meta')return id==='acc'?A.meta:null;if(c==='products'){const x=[...(A.items?.values()||[])].find(i=>i.id===id);return x||null}return m?.get?.(id)||null}catch(e){return null}}
+const logVal=v=>{try{const j=JSON.stringify(v);return j&&j.length>600?'[long value]':v}catch(e){return '[value]'}};
+function logLabel(c,d,id){d=d||{};return String(d.name||d.custName||d.title||(d.no&&d.custName?d.no+' '+d.custName:d.no)||d.code||(c==='txns'?(TTYPES[d.type]||d.type||'entry')+(d.amt?' '+inr(d.amt):''):'')||(c==='users'?id:'')||id).slice(0,80)}
+function logAct(act,c,id,o={}){if(LOGSKIP.has(c)||!S.email)return;if(c==='punches'&&o.after&&Object.keys(o.after).every(k=>k==='pts'))return;
+ const d={t:Date.now(),by:S.email,act,col:c,id:String(id||''),label:o.label||'',...(o.before?{before:o.before}:{}),...(o.after?{after:o.after}:{}),...(o.note?{note:o.note}:{})};
+ try{fs.collection('logs').doc().set(d).catch(()=>{})}catch(e){}}
+function logSave(c,id,data,prev){if(LOGSKIP.has(c))return;if(!prev){const a={};for(const[k,v]of Object.entries(data||{}))a[k]=logVal(v);logAct('create',c,id,{label:logLabel(c,data,id),after:a});return}
+ const b={},a={};for(const[k,v]of Object.entries(data||{})){if(['updatedAt','editedAt','editedBy'].includes(k))continue;const blank=x=>x===undefined||x===null||x==='';let same=blank(prev[k])&&blank(v);try{same=same||JSON.stringify(prev[k])===JSON.stringify(v)}catch(e){}if(!same){b[k]=prev[k]===undefined?null:logVal(prev[k]);a[k]=logVal(v)}}
+ if(Object.keys(a).length)logAct('update',c,id,{label:logLabel(c,{...prev,...data},id),before:b,after:a})}
+async function delRec(c,id){const prev=localDoc(c,id);await fs.collection(c).doc(id).delete();logAct('delete',c,id,{label:logLabel(c,prev,id),before:prev?JSON.parse(JSON.stringify(prev)):null})}
 async function post(t,quiet){
  t.lines=t.lines.filter(l=>(+l.dr||0)||(+l.cr||0)).map(l=>({a:l.a,dr:r2(l.dr),cr:r2(l.cr)}));
  const dr=t.lines.reduce((s,l)=>s+l.dr,0),cr=t.lines.reduce((s,l)=>s+l.cr,0);
@@ -523,9 +537,9 @@ async function post(t,quiet){
  if(A.meta.lockDate&&t.date<=A.meta.lockDate&&t.type!=='opening'){toast('That month is locked (up to '+fdate(A.meta.lockDate)+')');return false}
  t.amt=r2(t.amtFix!=null?t.amtFix:dr);delete t.amtFix;t.by=S.email;t.who=whoOf(t);t.createdAt=Date.now();if(isFieldTx(t))t.field=true;
  const id=fs.collection('txns').doc().id;
- try{await fs.collection('txns').doc(id).set(t);if(LOCAL){A.txns.set(id,{...t,id});A.ver++}if(!quiet)toast('Saved');return id}catch(e){toast('Could not save: '+(e.message||e));return false}}
+ try{await fs.collection('txns').doc(id).set(t);logSave('txns',id,t,null);if(LOCAL){A.txns.set(id,{...t,id});A.ver++}if(!quiet)toast('Saved');return id}catch(e){toast('Could not save: '+(e.message||e));return false}}
 const _pq=new Map();function portalSoon(id){clearTimeout(_pq.get(id));_pq.set(id,setTimeout(()=>{_pq.delete(id);syncPortal(id)},2500))}
-async function saveDoc(c,id,data){try{await fs.collection(c).doc(id).set(data,{merge:true});
+async function saveDoc(c,id,data){const prev=localDoc(c,id);try{await fs.collection(c).doc(id).set(data,{merge:true});logSave(c,id,data,prev?JSON.parse(JSON.stringify(prev)):null);
  // a customer added or their phone changed: make their OTP page right away
  if(c==='parties'&&(data.kind==='customer'||'phone' in data||'phone2' in data||'name' in data||'contacts' in data))portalSoon(id);return true}catch(e){toast('Could not save: '+(e.message||e));return false}}
 function nextNo(prefix,type,key='no'){const y=new Date().getFullYear(),p=`${prefix}-${y}-`;let m=0;for(const t of A.txns.values())if(t.type===type&&String(t[key]||'').startsWith(p))m=Math.max(m,parseInt(String(t[key]).slice(p.length))||0);return p+String(m+1).padStart(3,'0')}
@@ -747,7 +761,7 @@ function txSheet(id){const t=A.txns.get(id);if(!t)return;const locked=A.meta.loc
  const sl=$('#txslip');if(sl)sl.onclick=()=>receiptSlip(t);
  const ng=$('#txng');if(ng)ng.onclick=async()=>{await toServiceIncome([t]);closeSheet();toast('Counted as service income')};
  const d=$('#txdel');if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure=1;d.textContent='Tap again to delete';return}
-  try{await fs.collection('txns').doc(id).delete();if(t.type==='issue'&&t.item){const it=A.items.get(t.item);if(it)await saveItem(it.id,{qty:(+it.qty||0)+(+t.qty||0)})}if(t.stockOut)await moveStock(t.stockOut,1);if(t.stockIn)await moveStock(t.stockIn,-1);closeSheet();toast('Deleted')}catch(e){toast('Could not delete: '+(e.message||e))}}}
+  try{await delRec('txns',id);if(t.type==='issue'&&t.item){const it=A.items.get(t.item);if(it)await saveItem(it.id,{qty:(+it.qty||0)+(+t.qty||0)})}if(t.stockOut)await moveStock(t.stockOut,1);if(t.stockIn)await moveStock(t.stockIn,-1);closeSheet();toast('Deleted')}catch(e){toast('Could not delete: '+(e.message||e))}}}
 
 /* ---------- accounts list & ledger ---------- */
 V.accounts=()=>{$('#title').textContent='Accounts';const b=balances();
@@ -914,7 +928,7 @@ function icShow(){const d=S.icDay,box=$('#ic_out');if(!d||!box)return;const on=t
  ${cs.some(x=>x.safe)?'<button class="danger" id="ic_del" style="width:100%;margin-top:8px">Remove ticked customers with their opening project and due</button>':''}`:'<p class="small mut">Nothing was created on this day.</p>'}`;
  const del=$('#ic_del');if(del)del.onclick=async()=>{const pick=[...document.querySelectorAll('[data-ic]:checked')].map(x=>W._ic[+x.dataset.ic]);if(!pick.length){toast('Tick the customers to remove');return}
   const nP=pick.reduce((s,x)=>s+x.pr.length,0),nT=pick.reduce((s,x)=>s+x.tx.length,0);if(!confirm(`Remove ${pick.length} customer(s), ${nP} project(s) and ${nT} opening entr${nT===1?'y':'ies'}? A copy is not kept. This cannot be undone.`))return;
-  del.disabled=true;try{for(const x of pick){for(const t of x.tx)await fs.collection('txns').doc(t.id).delete();for(const p of x.pr)await fs.collection('projects').doc(p.id).delete();await fs.collection('parties').doc(x.c.id).delete();
+  del.disabled=true;try{for(const x of pick){for(const t of x.tx)await delRec('txns',t.id);for(const p of x.pr)await delRec('projects',p.id);await delRec('parties',x.c.id);
    if(LOCAL){x.tx.forEach(t=>A.txns.delete(t.id));x.pr.forEach(p=>A.projects.delete(p.id));A.parties.delete(x.c.id);A.ver++}}toast(`Removed ${pick.length} customer(s)`);setTimeout(icShow,800)}catch(e){toast('Could not remove: '+(e.message||e));del.disabled=false}}}
 async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg=$('#ob_msg');$('#ob_go').disabled=true;let n=0;const num=v=>+String(v).replace(/[^0-9.\-]/g,'')||0;
  const userBy=name=>{const t=String(name).trim().toLowerCase();if(!t)return;const all=[...S.users.entries()];
@@ -961,7 +975,7 @@ async function loadOpening(){const d=A._ob,date=$('#ob_date').value||today(),msg
   const k=ty.startsWith('asset')||ty.startsWith('fixed')?'asset':ty.startsWith('cap')||ty.startsWith('partner')?'capital':ty.startsWith('loan')||ty.startsWith('invest')?'loan':'';if(!k){msg.textContent='Skipped unknown type: '+r['Type'];continue}
   let id=pAll('parties').find(x=>x.kind===k&&x.name.toLowerCase()===nm.toLowerCase())?.id;if(!id){id=fs.collection('parties').doc().id;await saveDoc('parties',id,{name:nm,kind:k,monthly:num(r['Monthly payment (₹)']),note:String(r['Notes']||''),createdAt:Date.now()});if(LOCAL)A.parties.set(id,{id,name:nm,kind:k,monthly:num(r['Monthly payment (₹)'])})}
   const a=BOOKK[k][0]+':'+id;if(has(x=>x===a)){skip++;continue}await P({party:id,lines:k==='asset'?[{a,dr:v},{a:'open',cr:v}]:[{a:'open',dr:v},{a,cr:v}]})}
- A._obMsg=`Done: ${n} saved`+(skip?`, ${skip} skipped (already in the app)`:'')+'.';A._ob=null;toast('Opening balances loaded');formOpen=false;V.accset()}
+ A._obMsg=`Done: ${n} saved`+(skip?`, ${skip} skipped (already in the app)`:'')+'.';logAct('import','opening',A._obSec||'all',{label:'Opening import · '+((OBSEC.find(x=>x.k===A._obSec)||{}).t||'Everything in the file'),note:A._obMsg});A._ob=null;toast('Opening balances loaded');formOpen=false;V.accset()}
 
 /* ================= PROJECTS & FIELD WORK ================= */
 const PSTAGES={project:['Consultation','Drawing','Site inspections','Material','Installation','Testing & handover','Warranty','Closed'],quick:['Material','Installation','Testing & handover','Warranty','Closed']};
@@ -1036,7 +1050,7 @@ function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):nul
  const pdel=$('#pj_del');if(pdel)pdel.onclick=async()=>{const nt=pAll('txns').filter(x=>x.project===p.id).length,nv=[...(W.visits?.values()||[])].filter(x=>x.project===p.id).length,nk=[...(W.tickets?.values()||[])].filter(x=>x.project===p.id).length;
   if(nt||nv||nk){toast(`Cannot delete: it has ${[nt&&nt+' money entries',nv&&nv+' jobs',nk&&nk+' tickets'].filter(Boolean).join(', ')}. Remove those first.`);return}
   if(!confirm(`Delete ${p.code||''} ${p.name||''}? This cannot be undone.`))return;
-  try{await fs.collection('projects').doc(p.id).delete();if(LOCAL){A.projects.delete(p.id);A.ver++}closeSheet();toast('Project deleted');location.hash='projects'}catch(err){toast('Could not delete: '+(err.message||err))}};
+  try{await delRec('projects',p.id);if(LOCAL){A.projects.delete(p.id);A.ver++}closeSheet();toast('Project deleted');location.hash='projects'}catch(err){toast('Could not delete: '+(err.message||err))}};
  const vx=()=>{const v=$('#pj_v'),x=$('#pj_vx');if(v&&x){const g=+$('#pj_g').value,a=+v.value||0;x.textContent=a?`Before GST ${inr(a/(1+g/100))} · GST ${inr(a-a/(1+g/100))}`:''}};
  if($('#pj_v')){$('#pj_v').oninput=vx;$('#pj_g').onchange=vx;vx()}
  // Most customers have one project: the project name follows the customer name until unticked.
@@ -1303,7 +1317,7 @@ async function saveDocFile(p){const kind=$('#dc_kind').value,name=$('#dc_name').
  try{if(file){msg.textContent='Uploading…';path=`projects/${p.id}/${Date.now()}_${file.name.replace(/[^\w.\-]+/g,'_')}`;const r=STORE.ref(path);await r.put(file,{contentType:file.type||'application/octet-stream'});url=await r.getDownloadURL()}
   const id=fs.collection('docs').doc().id,d={project:p.id,kind,name:title,ver:prev.length+1,url,path,size:file?.size||0,by:S.email,at:Date.now(),team:p.team||[]};
   if(await saveDoc('docs',id,d)){if(LOCAL)W.docs.set(id,{...d,id});toast('Saved');V.project(p.id)}}catch(e){toast('Upload failed: '+(e.message||e));$('#dc_go').disabled=false;msg.textContent=''}}
-async function delDoc(id){const d=W.docs.get(id);if(!d)return;try{if(d.path&&STORE)await STORE.ref(d.path).delete().catch(()=>{});await fs.collection('docs').doc(id).delete();if(LOCAL)W.docs.delete(id);toast('Deleted');render(true)}catch(e){toast('Could not delete: '+(e.message||e))}}
+async function delDoc(id){const d=W.docs.get(id);if(!d)return;try{if(d.path&&STORE)await STORE.ref(d.path).delete().catch(()=>{});await delRec('docs',id);if(LOCAL)W.docs.delete(id);toast('Deleted');render(true)}catch(e){toast('Could not delete: '+(e.message||e))}}
 
 /* ---------- my day (technicians, external team, and Today for everyone) ---------- */
 function scheduleBlock(all){const t=today(),vs=[...W.visits.values()].filter(v=>isOpenJob(v)&&(all||(v.who||[]).includes(S.email)));
@@ -1450,6 +1464,32 @@ V.fieldpay=()=>{$('#title').textContent='Field payments';if(!canSched()){locatio
   $('#fpu_q').onclick=ev=>{const bt=ev.target.closest('[data-v]');if(!bt)return;$('#fpu_q').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===bt));if(!$('#fpu_n').value)$('#fpu_n').value=bt.dataset.v};
   $('#fpu_go').onclick=async()=>{const note=$('#fpu_n').value.trim();if(!note){toast('Write what happened');return}const pay={...v.pay,due:$('#fpu_d').value||v.pay.due||'',log:[...(v.pay.log||[]),{t:Date.now(),by:S.email,note}]};
    if(!await saveDoc('visits',v.id,{pay})){unbusy();return}if(LOCAL)v.pay=pay;closeSheet();toast('Update saved');V.fieldpay()}}};
+/* Activity log (admin): every change, delete and login, with undo. */
+V.activity=()=>{$('#title').textContent='Activity log';if(!isAdmin()){location.hash='more';return}
+ const d=S.alDay||today(),who=S.alWho||'',ty=S.alType||'',from=new Date(d+'T00:00').getTime(),to=from+864e5;
+ $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Activity log</h2>
+ <div class="row2"><label class="f">Day<input type="date" id="al_d" value="${esc(d)}"></label><label class="f">Person<select id="al_w"><option value="">Everyone</option>${[...S.users.entries()].map(([e,u])=>`<option value="${esc(e)}"${e===who?' selected':''}>${esc(u.name||e)}</option>`).join('')}</select></label></div>
+ <div class="pick" id="al_t" style="margin-bottom:8px">${[['','All'],['create','Added'],['update','Changed'],['delete','Deleted'],['import','Imports'],['login','Logins']].map(([k,l])=>`<button type="button" data-v="${k}" class="${k===ty?'on':''}">${l}</button>`).join('')}</div>
+ <div id="al_list"><div class="card empty small">Loading…</div></div><p class="small mut">Kept from 2 Jan 2027. Entries can't be edited or removed, even by an admin.</p>`;
+ $('#al_d').onchange=e=>{S.alDay=e.target.value||today();V.activity()};$('#al_w').onchange=e=>{S.alWho=e.target.value;V.activity()};
+ $('#al_t').onclick=e=>{const b=e.target.closest('[data-v]');if(b){S.alType=b.dataset.v;V.activity()}};
+ const C={parties:'Customer / vendor',projects:'Project',txns:'Money entry',visits:'Job',tickets:'Ticket',leads:'Lead',users:'Team',leaves:'Leave',punches:'Attendance',products:'Stock item',meta:'Settings',docs:'Document',quotations:'Quotation',session:'Login',opening:'Import'};
+ const A2={create:'Added',update:'Changed',delete:'Deleted',login:'Logged in',import:'Imported'};
+ const link=l=>({parties:'party=',projects:'project=',visits:'job=',tickets:'ticket=',leads:'lead='}[l.col]||'')+l.id;
+ fs.collection('logs').where('t','>=',from).where('t','<',to).orderBy('t','desc').limit(500).get().then(sn=>{if(route()!=='activity')return;
+  let L=sn.docs.map(x=>({...x.data(),_id:x.id}));if(LOCAL)L=L.filter(l=>l.t>=from&&l.t<to).sort((a,b)=>b.t-a.t);if(who)L=L.filter(l=>l.by===who);if(ty)L=L.filter(l=>l.act===ty);W._al=L;
+  const fv=v=>v==null?'—':typeof v==='object'?esc(JSON.stringify(v)).slice(0,160):esc(String(v)).slice(0,160);
+  $('#al_list').innerHTML=L.length?L.map((l,i)=>{const ch=l.after&&l.act==='update'?Object.keys(l.after).slice(0,6).map(k=>`<div class="small"><span class="mut">${esc(k)}:</span> ${fv(l.before?.[k])} → <b>${fv(l.after[k])}</b></div>`).join(''):'';
+   const undo=l.act==='delete'&&l.before?`<button class="ghost small" data-alu="${i}" style="padding:4px 10px;min-height:0">Restore</button>`:l.act==='update'&&l.before?`<button class="ghost small" data-alu="${i}" style="padding:4px 10px;min-height:0">Undo change</button>`:l.act==='create'&&!['session','opening','users','meta'].includes(l.col)?`<button class="ghost small" data-alu="${i}" style="padding:4px 10px;min-height:0;color:var(--red)">Delete this</button>`:'';
+   return `<div class="card" style="padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b style="color:${l.act==='delete'?'var(--red)':l.act==='create'?'var(--grn)':'inherit'}">${esc(A2[l.act]||l.act)}</b> ${esc(C[l.col]||l.col)} · ${link(l)!==l.id?`<a href="#${esc(link(l))}">${esc(l.label||l.id)}</a>`:esc(l.label||l.id)}</div><span class="small mut" style="white-space:nowrap">${esc(new Date(l.t).toTimeString().slice(0,5))}</span></div>
+    <div class="small mut">${esc(uname(l.by))}${l.note?' · '+esc(l.note).slice(0,140):''}</div>${ch}${undo?`<div style="margin-top:6px">${undo}</div>`:''}</div>`}).join(''):'<div class="card empty small">Nothing logged for this day and filter.</div>'}).catch(e=>{$('#al_list').innerHTML=`<div class="card small" style="color:var(--red)">Could not load the log: ${esc(e.message||e)}</div>`});
+ $('#view').onclick=async e=>{if(route()!=='activity')return;const b=e.target.closest('[data-alu]');if(!b)return;const l=W._al[+b.dataset.alu];
+  if(l.act==='delete'){if(!confirm(`Restore ${l.label||l.id}?`))return;const{id:_x,...doc}=l.before;await fs.collection(l.col).doc(l.id).set(doc);logAct('create',l.col,l.id,{label:l.label,note:'Restored from the activity log'});toast('Restored')}
+  else if(l.act==='update'){if(!confirm(`Put back the old values on ${l.label||l.id}?`))return;const FV=window.firebase?.firestore?.FieldValue,o={};for(const[k,v]of Object.entries(l.before))o[k]=v===null?(FV?FV.delete():null):v;
+   if(Object.values(l.before).some(v=>v==='[long value]')){toast('This change had a long value and cannot be undone here');return}if(!await saveDoc(l.col,l.id,o))return;toast('Change undone')}
+  else if(l.act==='create'){const t=l.col==='txns'?localDoc('txns',l.id):null;if(t&&(t.stockOut||t.stockIn||t.type==='issue')){toast('Delete stock entries from Money so stock is corrected');return}
+   if(!confirm(`Delete ${l.label||l.id}? This cannot be undone here, but the log keeps a copy.`))return;try{await delRec(l.col,l.id);toast('Deleted')}catch(err){toast('Could not delete: '+(err.message||err))}}
+  setTimeout(V.activity,600)}};
 V.stdhours=()=>{$('#title').textContent='Standard hours';if(!canSched()){location.hash='more';return}const ed=isAdmin();
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Standard hours</h2><p class="small mut">Hours a job should take by type and difficulty. New jobs fill "Estimated hours" from here, and productivity compares timer hours with these. Points: ${DIFF.map(d=>d[1]+' '+d[2]).join(', ')}.${ed?'':' Only an admin can change them.'}</p>
  <div class="card scroll"><table><thead><tr><th>Job type</th>${DIFF.map(d=>`<th class="r">${d[1]}</th>`).join('')}</tr></thead><tbody>${JCATS.map(c=>`<tr><td>${esc(c)}</td>${DIFF.map(d=>`<td class="r"><input type="number" step="0.5" min="0" data-sh="${esc(c)}|${d[0]}" value="${stdH(c,d[0])}" style="width:64px;text-align:right;padding:6px" ${ed?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
@@ -1652,7 +1692,7 @@ V.job=id=>{clearInterval(jobTick);const v=W.visits.get(id);$('#title').textConte
  if(b('jb_dfp'))b('jb_dfp').onclick=async()=>{await up({diffFinal:jDiff(v),diffFinalBy:S.email});toast('Using the planned difficulty')};
  if(b('jb_del'))b('jb_del').onclick=async()=>{if(pAll('txns').some(t=>t.visit===id)){toast('Cannot delete: a payment is recorded on this job. Cancel it instead.');return}
   if(!confirm(`Delete ${v.no||'this job'} (${v.custName||''})? This cannot be undone.`))return;
-  try{await fs.collection('visits').doc(id).delete();if(LOCAL)W.visits.delete(id);toast('Job deleted');location.hash='jobs'}catch(err){toast('Could not delete: '+(err.message||err))}};
+  try{await delRec('visits',id);if(LOCAL)W.visits.delete(id);toast('Job deleted');location.hash='jobs'}catch(err){toast('Could not delete: '+(err.message||err))}};
  const l1=b('vs_loc');if(l1)l1.onclick=()=>saveSiteLoc(v,l1);}
 
 /* ================= TICKETS, LEAVE, PAYROLL ================= */
@@ -1811,7 +1851,7 @@ V.leave=()=>{$('#title').textContent='Leave';if(isExt()){location.hash='more';re
   if(await saveDoc('leaves',id,d)){if(LOCAL)W.leaves.set(id,{...d,id});toast(isAdmin()?'Leave recorded':'Request sent to your manager');V.leave()}};
  const lp=$('#lp_go');if(lp)lp.onclick=async()=>{await saveDoc('meta','acc',{leavePaid:+$('#lp_p').value||0,leaveSick:+$('#lp_s').value||0});if(LOCAL)Object.assign(A.meta,{leavePaid:+$('#lp_p').value,leaveSick:+$('#lp_s').value});toast('Saved');V.leave()};
  $('#view').onclick=async e=>{const a=e.target.closest('[data-lv]');if(a){const st=a.dataset.st,d={status:st,decidedBy:S.email,decidedAt:Date.now()};await saveDoc('leaves',a.dataset.lv,d);if(LOCAL)Object.assign(W.leaves.get(a.dataset.lv),d);toast(st);V.leave();return}
-  const x=e.target.closest('[data-lvx]');if(x){try{await fs.collection('leaves').doc(x.dataset.lvx).delete();if(LOCAL)W.leaves.delete(x.dataset.lvx);toast('Withdrawn');V.leave()}catch(err){toast('Could not withdraw')}}}};
+  const x=e.target.closest('[data-lvx]');if(x){try{await delRec('leaves',x.dataset.lvx);if(LOCAL)W.leaves.delete(x.dataset.lvx);toast('Withdrawn');V.leave()}catch(err){toast('Could not withdraw')}}}};
 
 /* ---------- payroll preparation ---------- */
 function workDays(mo){const [y,m]=mo.split('-').map(Number),n=new Date(y,m,0).getDate();let w=0;for(let d=1;d<=n;d++)if(new Date(y,m-1,d).getDay()!==0)w++;return w}
@@ -2180,7 +2220,7 @@ $('#view').addEventListener('click',e=>{const t=e.target;
  const q=t.closest('[data-quick]');if(q){S.f={...S.f,status:q.dataset.quick,stage:'',temp:'',owner:'',source:'',district:'',q:''};return}
  const rp=t.closest('[data-rep]');if(rp){S.rep=rp.dataset.rep;V.reports();return}
  if(t.closest('[data-more]')){S.more+=80;$('#list').innerHTML=leadsList();return}
- const du=t.closest('[data-deluser]');if(du){if(du.dataset.sure){fs.collection('users').doc(du.dataset.deluser).delete().then(()=>{toast('Removed');formOpen=false;render(true)})}else{du.dataset.sure=1;du.textContent='Tap again'}return}
+ const du=t.closest('[data-deluser]');if(du){if(du.dataset.sure){delRec('users',du.dataset.deluser).then(()=>{toast('Removed');formOpen=false;render(true)})}else{du.dataset.sure=1;du.textContent='Tap again'}return}
  const tx=t.closest('[data-tx]');if(tx&&!t.closest('input')){txSheet(tx.dataset.tx);return}
  const cp=t.closest('[data-mkproj]');if(cp){const l=S.leads.get(cp.dataset.mkproj);projSheet({name:l.name,phone:l.phone,title:(l.services||[]).join(' + ')||l.name,est:l.est,leadId:l.id,site:[l.place,l.district].filter(Boolean).join(', ')});return}
  const tf=t.closest('[data-tf]');if(tf){S.tf=tf.dataset.tf;V.tickets();return}
@@ -2237,7 +2277,9 @@ else{firebase.initializeApp(cfg);fs=firebase.firestore();try{fs.settings({ignore
  auth.getRedirectResult().catch(err=>msg(err.message||'Google sign in failed'));
  $('#lgoogle').onclick=async()=>{msg('');const pr=new firebase.auth.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});
   try{await auth.signInWithPopup(pr)}catch(err){if(err.code==='auth/popup-blocked'||err.code==='auth/operation-not-supported-in-this-environment')await auth.signInWithRedirect(pr);else if(err.code==='auth/unauthorized-domain')msg('This website is not yet allowed in Firebase (Authentication → Settings → Authorized domains).');else if(err.code!=='auth/popup-closed-by-user'&&err.code!=='auth/cancelled-popup-request')msg(err.message||'Google sign in failed')}};
- auth.onAuthStateChanged(u=>{if(u){L.style.display='none';S.email=(u.email||'').toLowerCase();if(!S.me)subUsers()}else{if(S.me){location.reload();return}L.style.display='grid'}})}
+ auth.onAuthStateChanged(u=>{if(u){L.style.display='none';S.email=(u.email||'').toLowerCase();if(!S.me)subUsers();
+  try{if(!sessionStorage.getItem('hzLogged')){sessionStorage.setItem('hzLogged','1');const ua=navigator.userAgent,dev=/iPhone/.test(ua)?'iPhone':/iPad/.test(ua)?'iPad':/Android/.test(ua)?'Android':/Mac/.test(ua)?'Mac':/Windows/.test(ua)?'Windows':'Other';
+   setTimeout(()=>logAct('login','session',S.email,{label:dev+(matchMedia('(display-mode: standalone)').matches?' · app':' · browser'),note:ua.slice(0,160)}),1500)}}catch(e){}}else{if(S.me){location.reload();return}L.style.display='grid'}})}
 window.__S=S;window.__render=render;
 }
 </script>
