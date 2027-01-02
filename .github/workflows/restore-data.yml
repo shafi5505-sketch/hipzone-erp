@@ -1,0 +1,35 @@
+name: Restore data from a backup
+on:
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: 'Which backup: latest, or a date like 2027-01-02'
+        required: true
+        default: latest
+      confirm:
+        description: 'Type RESTORE to really restore. Anything else only shows what would change.'
+        required: true
+        default: check only
+permissions:
+  contents: read
+  id-token: write
+concurrency: { group: firebase-deploy, cancel-in-progress: false }
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/368232533495/locations/global/workloadIdentityPools/github/providers/hipzone-erp
+          service_account: hz-deployer@hipzone-erp.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Restore (current data is backed up first)
+        env:
+          BACKUP: ${{ github.event.inputs.backup }}
+          DRY: ${{ github.event.inputs.confirm == 'RESTORE' && '0' || '1' }}
+        run: |
+          cd ops && npm init -y >/dev/null && npm install @google-cloud/firestore@7 @google-cloud/storage@7 --no-audit --no-fund >/dev/null
+          node restore.js

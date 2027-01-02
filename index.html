@@ -427,6 +427,7 @@ V.reports=()=>{$('#title').textContent='Reports';
  <h3>By district</h3><div class="card">${tbl(group('district'),'District')}</div>
  <h3>Services asked for</h3><div class="card bars">${sv.map(([k,n])=>`<div class="bar" style="grid-template-columns:150px minmax(0,1fr) 40px"><span>${esc(k)}</span><i style="width:${n/sm*100}%"></i><span class="r">${n}</span></div>`).join('')}</div>`};
 
+const APP_VER='v2027.01.02-2';
 V.more=()=>{$('#title').textContent='More';
  $('#view').innerHTML=`<h2>More</h2><div class="card"><b>${esc(S.me.name||S.email)}</b><div class="mut small">${esc(S.email)} · ${esc(ROLES[S.me.role]||S.me.role)}</div></div>
  ${(()=>{const st=pushState();if(st==='hide')return'';const t={on:'On for this phone',off:'Off',fix:'Needs turning on again',blocked:'Blocked in phone settings','ios-home':'Add to Home Screen first',unsupported:'Not supported in this browser'}[st];return`<div class="card"><b>Job alerts</b><div class="mut small">${t}</div>${['off','fix'].includes(st)?'<button class="pri" id="push_on" style="margin-top:8px">Turn on alerts</button>':''}</div>`})()}
@@ -440,7 +441,7 @@ V.more=()=>{$('#title').textContent='More';
   +grp('Admin',[it('#analytics','Analytics','By period, with Excel download',!isExt()&&(isMgr()||fin())),it('#activity','Activity log','Who changed what, with undo',isAdmin()),it('#accset','Finance setup','Opening balances, imports, lock month, invoice details',isAdmin())])})()}
  <div class="card"><b>Install on your phone</b><div class="mut small">Android: open this page in Chrome, tap ⋮ then Add to Home screen. iPhone: open in Safari, tap Share then Add to Home Screen.</div></div>
  <div class="card"><b>Voice typing</b><div class="mut small">In any note box, tap the microphone on your phone keyboard to speak in Malayalam or English instead of typing.</div></div>
- ${!LOCAL?'<button class="ghost" id="so" style="width:100%">Sign out</button>':''}`;
+ ${!LOCAL?'<button class="ghost" id="so" style="width:100%">Sign out</button>':''}<p class="mut small" style="text-align:center;margin:10px 0 0">App version ${APP_VER}</p>`;
  const so=$('#so');if(so)so.onclick=()=>auth.signOut();
  const nt=$('#nt_on');if(nt)nt.onclick=async()=>{if(!window.Notification){toast('This phone browser does not support alerts. On iPhone, add the app to the home screen first.');return}const r=await Notification.requestPermission();nt.textContent=r==='granted'?'Alerts are on':'Alerts blocked in browser settings';if(r==='granted')alertMe('Alerts are working','test')}};
 
@@ -910,6 +911,7 @@ V.accrep=()=>{$('#title').textContent='Financial reports';const b=balances();
 /* ---------- opening balances, lock, company ---------- */
 V.accset=()=>{$('#title').textContent='Finance setup';if(!isAdmin()){$('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="card"><b>Only an Admin can open this page.</b><p class="mut small" style="margin:6px 0 0">You are signed in as ${esc(S.email)} with the role <b>${esc(S.me?.role||'unknown')}</b>. Sign out from More and sign in with the admin Gmail.</p></div>`;return}formOpen=true;const op=pAll('txns').filter(t=>t.type==='opening');const co=A.meta.company||{};
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Finance setup</h2>
+ <div class="card"><b>Backup</b><p class="mut small" style="margin:4px 0 8px">A full copy of the data is saved every night (last 30 days kept). Use this to keep your own copy too, for example once a week in Google Drive.</p><button class="ghost" id="bk_go" style="width:100%">Download backup</button><div id="bk_msg" class="small mut" style="margin-top:6px"></div></div>
  <div class="card"><b>Opening balances</b><p class="mut small" style="margin:4px 0 8px">Fill the Hipzone opening balance Excel file, then upload it here. You can load one section at a time. Rows already in the app are skipped.</p>
  <label class="f">Go-live date (balances as on this day)<input id="ob_date" type="date" value="${esc(today())}"></label>
  <label class="f">What are you importing?<select id="ob_sec"><option value="">Everything in the file</option>${OBSEC.map(x=>`<option value="${x.k}"${A._obSec===x.k?' selected':''}>${esc(x.t)}</option>`).join('')}</select></label>
@@ -931,6 +933,7 @@ V.accset=()=>{$('#title').textContent='Finance setup';if(!isAdmin()){$('#view').
  $('#rv_go').onclick=async()=>{await saveDoc('meta','acc',{reviewUrl:$('#rv_u').value.trim(),supportPhone:digits($('#rv_p').value)});toast('Saved')};
  $('#lk_go').onclick=async()=>{await saveDoc('meta','acc',{lockDate:$('#lk').value});toast('Saved')};
  const obs=$('#ob_sec'),obt=$('#ob_tpl');const drT=()=>{obt.innerHTML=obs.value?`<a href="#" id="ob_tdl">Download the ${esc(OBSEC.find(x=>x.k===obs.value).t)} sheet</a>`:'Leave this on “Everything” to load the full opening balance file.';const a=$('#ob_tdl');if(a)a.onclick=e=>{e.preventDefault();obTemplate(obs.value)}};obs.onchange=()=>{A._obSec=obs.value;$('#ob_prev').innerHTML='';drT()};drT();
+ $('#bk_go').onclick=()=>dlBackup();
  $('#co_go').onclick=async()=>{await saveDoc('meta','acc',{company:{gstin:$('#co_g').value.trim(),address:$('#co_a').value.trim(),bank:$('#co_b').value.trim()}});toast('Saved')};
  const icg=$('#ic_go');if(icg)icg.onclick=()=>{S.icDay=$('#ic_d').value;icShow()};if(S.icDay&&$('#ic_out'))icShow();
  $('#ob_file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(!window.XLSX){toast('Excel reader did not load. Check internet and reload.');return}
@@ -951,6 +954,15 @@ const OBSEC=[
  {k:'inv',sh:'Inventory',t:'Stock / inventory',h:['Item code','Item name','Category','Unit','Quantity','Cost per unit (₹)','Reorder at']},
  {k:'bk',sh:'Assets & loans',t:'Assets, loans & capital',h:['Type','Name','Amount (₹)','Monthly payment (₹)','Notes']},
  {k:'co',sh:'Group companies',t:'Group companies (Strive, Aqua)',h:['Company','Balance (₹)','Notes']}];
+const BK_COLS=['users','leads','parties','projects','visits','tickets','txns','leaves','punches','items','products','quotations','settings','meta','docs','pos','rma','counters','logs','portal','portalReq','portalPhone','pushTokens'];
+function bkEnc(v){if(v&&typeof v.toMillis==='function'&&'seconds' in v)return{__ts:[v.seconds,v.nanoseconds]};if(v&&typeof v.latitude==='number'&&typeof v.longitude==='number'&&typeof v.isEqual==='function')return{__geo:[v.latitude,v.longitude]};if(v&&typeof v.path==='string'&&v.firestore)return{__ref:v.path};
+ if(Array.isArray(v))return v.map(bkEnc);if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,bkEnc(x)]));return v}
+async function dlBackup(){if(!isAdmin())return;const b=$('#bk_go'),m=$('#bk_msg');b.disabled=true;const out={},cnt={},skip=[];
+ for(const c of BK_COLS){m.textContent='Reading '+c+'…';try{const sn=LOCAL?{docs:Object.entries(__fs._st[c]||{}).map(([id,d])=>({id,data:()=>d}))}:await fs.collection(c).get();if(!sn.docs.length)continue;out[c]={};sn.docs.forEach(d=>out[c][d.id]={data:bkEnc(d.data())});cnt[c]=sn.docs.length}catch(e){skip.push(c)}}
+ const d=new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10),fn='Hipzone ERP backup '+d+'.json';
+ const blob=new Blob([JSON.stringify(out)],{type:'application/json'});const n=Object.values(cnt).reduce((a,x)=>a+x,0);
+ m.textContent=`${n} records in ${Object.keys(cnt).length} sections, ${(blob.size/1048576).toFixed(1)} MB`+(skip.length?` · not readable: ${skip.join(', ')}`:'');b.disabled=false;
+ m.insertAdjacentHTML('beforeend','<button class="pri" id="bk_sv" style="width:100%;margin-top:8px">Save file</button>');$('#bk_sv').onclick=()=>{logAct('export','backup',d,{label:'Downloaded backup · '+n+' records'});saveFile(blob,fn)}}
 function obStatus(){const op=pAll('txns').filter(t=>t.type==='opening'),L=t=>(t.lines||[]).map(l=>l.a).join(' ');
  const c={acc:op.filter(t=>/bank:|cash:/.test(L(t))).length,cust:pAll('projects').filter(x=>x.opening&&x.status==='Completed').length,adv:pAll('projects').filter(x=>x.opening&&x.status!=='Completed').length,
   ex:pAll('projects').filter(x=>x.existing).length,lead:[...(S.leads?.values?.()||[])].filter(l=>l.imported).length,vend:op.filter(t=>/vend:/.test(L(t))).length,sal:op.filter(t=>/emp:/.test(L(t))).length,

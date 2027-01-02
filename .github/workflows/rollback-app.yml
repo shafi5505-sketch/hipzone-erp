@@ -1,0 +1,59 @@
+name: Roll back app to an earlier version
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'previous, or the version shown at the bottom of More (e.g. v2027.01.02-1)'
+        required: true
+        default: previous
+      confirm:
+        description: 'Type ROLLBACK to go ahead'
+        required: true
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: { group: firebase-deploy, cancel-in-progress: false }
+jobs:
+  rollback:
+    if: github.event.inputs.confirm == 'ROLLBACK' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: hipzone-erp
+      V: ${{ github.event.inputs.version }}
+      APP: index.html portal.html quote care functions firestore.rules storage.rules firebase-messaging-sw.js manifest.json firebase-config.js
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Find that version and put its files back
+        run: |
+          set -e
+          if [ "$V" = "previous" ]; then
+            REF=$(git log --format=%H -n 2 -- $APP | tail -1)
+          elif echo "$V" | grep -qE '^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$'; then
+            REF=$(git log --format=%H -S "APP_VER='$V'" -- index.html | tail -1)
+          else
+            REF=$(git rev-parse --verify "$V^{commit}")
+          fi
+          [ -n "$REF" ] || { echo "Version $V not found"; exit 1; }
+          echo "Rolling back to $REF: $(git log -1 --format='%s' $REF)"
+          for p in $APP; do if git cat-file -e "$REF:$p" 2>/dev/null; then git rm -rq --ignore-unmatch "$p"; git checkout "$REF" -- "$p"; fi; done
+          git config user.name "hipzone-rollback"; git config user.email "rollback@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && { echo "Already on that version"; exit 0; }
+          git commit -qm "Roll back app to $V (${REF:0:7})"
+          git push -q origin HEAD:main
+          gh api -X POST repos/${{ github.repository }}/pages/builds >/dev/null || echo "Pages will rebuild on its own"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/368232533495/locations/global/workloadIdentityPools/github/providers/hipzone-erp
+          service_account: hz-deployer@hipzone-erp.iam.gserviceaccount.com
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Deploy rules and functions of that version
+        run: |
+          npx -y firebase-tools@latest deploy --only firestore:rules,storage --project $PROJECT --non-interactive
+          (cd functions && npm install --omit=dev --no-audit --no-fund)
+          npx -y firebase-tools@latest deploy --only functions --project $PROJECT --non-interactive --force
