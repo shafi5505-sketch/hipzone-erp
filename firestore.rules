@@ -107,7 +107,7 @@ service cloud.firestore {
     }
     // Attendance: each person writes their own punch; managers and accounts see all
     match /punches/{id} {
-      allow read: if fin() || seesAll() || (internal() && resource.data.email == myEmail());
+      allow read: if fin() || seesAll() || sched() || (internal() && resource.data.email == myEmail());
       allow create: if internal() && request.resource.data.email == myEmail() && id == myEmail() + '_' + request.resource.data.date;
       allow update: if fin() || (internal() && resource.data.email == myEmail() && request.resource.data.email == myEmail());
       allow delete: if isAdmin();
