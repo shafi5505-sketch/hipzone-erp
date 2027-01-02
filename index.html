@@ -798,12 +798,33 @@ V.party=id=>{setTimeout(()=>{const b=$('#cp_link');if(b)b.onclick=()=>sharePorta
  <h3>All entries</h3>${txList(arr)}`};
 
 /* ---------- parties ---------- */
-V.parties=kind=>{$('#title').textContent=kind==='vendor'?'Vendors':'Customers';const b=balances(),pre=kind==='vendor'?'vend:':'cust:';
- const arr=pAll('parties').filter(p=>p.kind===kind).map(p=>({p,v:(b[pre+p.id]||0)*(kind==='vendor'?-1:1)})).sort((a,b)=>b.v-a.v);
- $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>${kind==='vendor'?'Vendors':'Customers'}</h2><p class="mut small">${kind==='vendor'?'Amount Hipzone owes each vendor.':'Positive: customer owes Hipzone. Negative: advance held for the customer.'}</p>
- <input id="pq" type="search" placeholder="Search" style="margin-bottom:8px"><div id="plist">${arr.map(({p,v})=>{const ob=kind==='vendor'?vendorBills(p.id):[];const od=ob.filter(x=>x.due&&x.due<today()).reduce((s,x)=>s+x.open,0);
-  return `<a class="card" data-pname="${esc(p.name.toLowerCase())}" style="display:flex;justify-content:space-between;gap:8px;text-decoration:none;color:inherit" href="#${kind==='vendor'?'ledger='+esc(pre+p.id):'party='+esc(p.id)}"><div><b>${esc(p.name)}</b><div class="small mut">${esc(p.phone||'')}${kind==='vendor'?' · '+(p.creditDays||30)+' days credit':''}${od?` · <span style="color:var(--red)">${inr(od)} overdue</span>`:''}</div></div><b style="color:${v<0?'var(--amb)':v>0&&kind==='vendor'?'var(--red)':''}">${inr(v)}</b></a>`}).join('')||'<div class="card empty">None yet.</div>'}</div>`;
- $('#pq').oninput=e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('[data-pname]').forEach(x=>x.style.display=x.dataset.pname.includes(q)?'':'none')}};
+// Aging: apply payments to the oldest dues first (FIFO); what is left shows how old the balance is.
+function partyAging(pid,kind){const a=(kind==='vendor'?'vend:':'cust:')+pid,sg=kind==='vendor'?-1:1,ev=[];
+ for(const t of pAll('txns'))for(const l of t.lines||[])if(l.a===a){const v=((+l.dr||0)-(+l.cr||0))*sg;if(v)ev.push({d:t.date||'',v})}
+ ev.sort((x,y)=>x.d.localeCompare(y.d));const q=[];let cr=0;for(const e of ev){if(e.v>0)q.push({d:e.d,v:e.v});else cr+=-e.v}
+ for(const x of q){const u=Math.min(x.v,cr);x.v-=u;cr-=u}const open=q.filter(x=>x.v>0.5),t=today(),age=d=>Math.max(0,Math.round((new Date(t)-new Date(d||t))/864e5));
+ const b={d30:0,d60:0,d90:0,over:0};for(const x of open){const g=age(x.d);if(g<=30)b.d30+=x.v;else if(g<=60)b.d60+=x.v;else if(g<=90)b.d90+=x.v;else b.over+=x.v}
+ return{...b,oldest:open[0]?.d||'',days:open[0]?age(open[0].d):0}}
+V.parties=kind=>{const V2=kind==='vendor';$('#title').textContent=V2?'Vendors':'Customers';const b=balances(),pre=V2?'vend:':'cust:';
+ const show=S['pf_'+kind]||(V2?'all':'owing'),srt=S['ps_'+kind]||'amt';
+ let arr=pAll('parties').filter(p=>p.kind===kind).map(p=>({p,v:(b[pre+p.id]||0)*(V2?-1:1)}));const owing=arr.filter(x=>x.v>0.5),adv=arr.filter(x=>x.v<-0.5);
+ arr=show==='owing'?owing:show==='adv'?adv:arr;arr.forEach(x=>{x.ag=x.v>0.5?partyAging(x.p.id,kind):null});
+ arr.sort(srt==='name'?(a,b)=>a.p.name.localeCompare(b.p.name):srt==='old'?(a,b)=>(b.ag?.days||-1)-(a.ag?.days||-1):(a,b)=>b.v-a.v);
+ const tot=owing.reduce((s,x)=>s+x.v,0),AG=owing.map(x=>partyAging(x.p.id,kind)).reduce((s,g)=>({d30:s.d30+g.d30,d60:s.d60+g.d60,d90:s.d90+g.d90,over:s.over+g.over}),{d30:0,d60:0,d90:0,over:0});
+ const rem=(x)=>`https://wa.me/${esc(digits(x.p.phone||''))}?text=${encodeURIComponent(`Dear ${x.p.name}, this is a reminder from Hipzone Automation. ${inr(x.v)} is pending on your account${x.ag?.oldest?' since '+fdate(x.ag.oldest):''}. Kindly arrange the payment. Thank you.`)}`;
+ $('#view').innerHTML=`<div id="pt_box"><button class="back no-print" data-back>‹ Back</button><h2>${V2?'Vendors':'Customers'}</h2>
+ <div class="kpis"><div class="kpi ${V2?'red':''}"><b style="font-size:19px">${inr(tot)}</b><span>${V2?'We owe':'To collect'} · ${owing.length}</span></div><div class="kpi"><b style="font-size:19px">${inr(AG.d30)}</b><span>0–30 days</span></div><div class="kpi red"><b style="font-size:19px">${inr(AG.d60+AG.d90+AG.over)}</b><span>Over 30 days</span></div></div>
+ <div class="small mut" style="margin:-2px 0 8px">31–60: ${inr(AG.d60)} · 61–90: ${inr(AG.d90)} · 90+: ${inr(AG.over)}${V2?'':` · Advance held: ${inr(-adv.reduce((s,x)=>s+x.v,0))} (${adv.length})`}</div>
+ <div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><div class="pick" id="pt_f" style="margin:0">${[['owing',V2?'We owe':'Owing'],...(V2?[]:[['adv','Advance']]),['all','All']].map(([k,l])=>`<button type="button" data-v="${k}" class="${k===show?'on':''}">${l}</button>`).join('')}</div>
+  <select id="pt_s" style="width:auto;min-height:40px;padding:6px 10px"><option value="amt"${srt==='amt'?' selected':''}>Highest amount</option><option value="old"${srt==='old'?' selected':''}>Oldest due</option><option value="name"${srt==='name'?' selected':''}>Name A–Z</option></select></div>
+ <input id="pq" class="no-print" type="search" placeholder="Search name or phone" style="margin-bottom:8px"><div id="plist">${arr.map(x=>{const{p,v,ag}=x,ob=V2?vendorBills(p.id):[];const od=ob.filter(y=>y.due&&y.due<today()).reduce((s,y)=>s+y.open,0);
+  return `<div class="card" data-pname="${esc((p.name+' '+(p.phone||'')).toLowerCase())}" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><a href="#${V2?'ledger='+esc(pre+p.id):'party='+esc(p.id)}" style="text-decoration:none;color:inherit;flex:1;min-width:0"><b>${esc(p.name)}</b><div class="small mut">${esc(p.phone||'')}${V2?' · '+(p.creditDays||30)+' days credit':''}${ag?.oldest?` · <span style="color:${ag.days>30?'var(--red)':'inherit'}">${ag.days} days</span>`:''}${od?` · <span style="color:var(--red)">${inr(od)} overdue</span>`:''}</div></a>
+   <div style="text-align:right"><b style="color:${v<0?'var(--amb)':v>0&&V2?'var(--red)':''}">${inr(v)}</b>${!V2&&v>0.5&&p.phone?`<div class="no-print"><a class="small" target="_blank" rel="noopener" href="${rem(x)}">Remind</a></div>`:''}</div></div>`}).join('')||'<div class="card empty">None.</div>'}</div>
+ <div class="no-print" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><button class="ghost" id="pt_csv">CSV</button><button class="ghost" id="pt_pdf">Share PDF</button></div></div>`;
+ $('#pq').oninput=e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('[data-pname]').forEach(x=>x.style.display=x.dataset.pname.includes(q)?'':'none')};
+ $('#pt_f').onclick=e=>{const bt=e.target.closest('[data-v]');if(bt){S['pf_'+kind]=bt.dataset.v;V.parties(kind)}};$('#pt_s').onchange=e=>{S['ps_'+kind]=e.target.value;V.parties(kind)};
+ $('#pt_csv').onclick=()=>csvDl(`hipzone-${V2?'vendors':'customers'}-${today()}`,['Name','Phone','Balance','Oldest due','Days','0-30','31-60','61-90','90+'],arr.map(({p,v,ag})=>[p.name,p.phone||'',Math.round(v),ag?.oldest||'',ag?.days||'',Math.round(ag?.d30||0),Math.round(ag?.d60||0),Math.round(ag?.d90||0),Math.round(ag?.over||0)]));
+ $('#pt_pdf').onclick=async()=>{try{await pdfOf($('#pt_box'),`Hipzone ${V2?'vendors':'customers'} ${today()}`)}catch(e){toast('PDF failed: '+(e.message||e))}}};
 
 /* ---------- inventory ---------- */
 V.items=()=>{$('#title').textContent='Inventory';const arr=pAll('items').sort((a,b)=>a.name.localeCompare(b.name));const val=arr.reduce((s,i)=>s+(+i.qty||0)*(+i.cost||0),0);
