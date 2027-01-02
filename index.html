@@ -291,7 +291,7 @@ function filtered(){const f=S.f,t=today(),q=f.q.trim().toLowerCase(),qd=digits(q
   if(f.owner&&(f.owner==='-'?l.owner:l.owner!==f.owner))return false;
   if(q){const hay=(l.name+' '+(l.place||'')+' '+(l.district||'')+' '+(l.services||[]).join(' ')+' '+(l.details||'')).toLowerCase();
    if(!(hay.includes(q)||(qd.length>=4&&(digits(l.phone).includes(qd)||digits(l.phone2).includes(qd)))))return false}
-  return true}).sort(f.status==='Open'||['over','today','week'].includes(f.status)?sortByNext:(a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0))}
+  return true}).sort(f.sort==='new'?(a,b)=>(b.createdAt||0)-(a.createdAt||0):f.sort==='name'?(a,b)=>(a.name||'').localeCompare(b.name||''):f.sort==='value'?(a,b)=>(+b.est||0)-(+a.est||0):f.sort==='next'||(!f.sort&&(f.status==='Open'||['over','today','week'].includes(f.status)))?sortByNext:(a,b)=>(b.updatedAt||b.createdAt||0)-(a.updatedAt||a.createdAt||0))}
 function leadsList(){const arr=filtered();return `<p class="mut small" style="margin:4px 2px">${arr.length} leads</p>${arr.slice(0,S.more).map(card).join('')||'<div class="card empty">No leads match.</div>'}${arr.length>S.more?`<button class="ghost" style="width:100%" data-more="1">Show more (${arr.length-S.more} left)</button>`:''}`}
 V.leads=()=>{$('#title').textContent='Leads';const f=S.f;
  const opt=(arr,v,lab)=>`<option value="">${lab}</option>`+arr.map(o=>{const [val,txt]=Array.isArray(o)?o:[o,o];return `<option value="${esc(val)}"${val===v?' selected':''}>${esc(txt)}</option>`}).join('');
@@ -300,6 +300,7 @@ V.leads=()=>{$('#title').textContent='Leads';const f=S.f;
  <div class="chips">${st.map(([v,t])=>`<button data-st="${v}" class="${f.status===v?'on':''}">${t}</button>`).join('')}</div>
  <div class="filters"><select data-f="stage" aria-label="Stage">${opt(STAGES,f.stage,'Any stage')}</select><select data-f="temp" aria-label="Temperature">${opt(TEMPS,f.temp,'Any temperature')}</select>
  <select data-f="source" aria-label="Source">${opt(SOURCES,f.source,'Any source')}</select><select data-f="district" aria-label="District">${opt(DISTRICTS,f.district,'Any district')}</select>
+ <select data-f="sort" aria-label="Sort">${opt([['next','Next follow-up'],['new','Newest'],['name','Name A–Z'],['value','Estimated value'],['upd','Recently updated']],f.sort||'','Sort: default')}</select>
  ${isMgr()?`<select data-f="owner" aria-label="Owner">${opt([['-','Unassigned'],...salesUsers().map(u=>[u.email,u.name])],f.owner,'Everyone')}</select>`:''}</div>
  <div id="list">${S.leadsReady?leadsList():'<p class="mut">Loading leads…</p>'}</div>`};
 
@@ -1034,18 +1035,19 @@ V.projects=()=>{$('#title').textContent='Projects';const f=S.pf||'Active',q=(S.p
  let arr=pAll('projects').filter(p=>p.status!=='Cancelled'&&(!S.pco||p.careOf===S.pco));
  const F={Active:p=>pActive(p),Full:p=>pActive(p)&&pType(p)==='project',Quick:p=>pActive(p)&&pType(p)==='quick',Stuck:stuck,Done:p=>!pActive(p)};
  const counts=Object.fromEntries(Object.keys(F).map(k=>[k,arr.filter(F[k]).length]));
- arr=arr.filter(F[f]).filter(p=>!q||(projName(p.id)+' '+custOf(p).name+' '+(custOf(p).phone||p.custPhone||'')+' '+(p.site||'')).toLowerCase().includes(q)).sort((a,b)=>(nextVisit(a.id)?.date||'9999').localeCompare(nextVisit(b.id)?.date||'9999'));
+ arr=arr.filter(F[f]).filter(p=>!q||(projName(p.id)+' '+custOf(p).name+' '+(custOf(p).phone||p.custPhone||'')+' '+(p.site||'')).toLowerCase().includes(q));
+ {const so=S.so_projects||'next';arr.sort(so==='new'?(a,b)=>(b.createdAt||0)-(a.createdAt||0):so==='old'?(a,b)=>(a.createdAt||0)-(b.createdAt||0):so==='name'?(a,b)=>projName(a.id).localeCompare(projName(b.id)):so==='value'?(a,b)=>(+b.value||0)-(+a.value||0):(a,b)=>(nextVisit(a.id)?.date||'9999').localeCompare(nextVisit(b.id)?.date||'9999'))}
  const lab={Active:'Active',Full:'Full projects',Quick:'Quick jobs',Stuck:'No next step',Done:'Done'};
  $('#view').innerHTML=`${isExt()?'':workHdr('projects')}${canPM()?'<button class="pri" id="newproj" style="margin-bottom:10px">+ New project or job</button>':''}
  <div class="chips" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${Object.keys(F).map(k=>`<button data-pf="${k}" class="${k===f?'on':''}">${lab[k]} ${counts[k]}</button>`).join('')}</div>
- <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-bottom:8px"><input id="pq" type="search" placeholder="Search project, customer or phone" value="${esc(S.pq||'')}"><select id="pco" aria-label="C/o"><option value="">All C/o</option>${careUsers().map(([e,u])=>`<option value="${esc(e)}"${e===S.pco?' selected':''}>C/o ${esc((u.name||e).split(' ')[0])}</option>`).join('')}</select></div>
+ <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px;margin-bottom:8px"><input id="pq" type="search" placeholder="Search project, customer or phone" value="${esc(S.pq||'')}">${sortBar('projects')}<select id="pco" aria-label="C/o"><option value="">All C/o</option>${careUsers().map(([e,u])=>`<option value="${esc(e)}"${e===S.pco?' selected':''}>C/o ${esc((u.name||e).split(' ')[0])}</option>`).join('')}</select></div>
  ${f==='Stuck'?'<p class="mut small">Active work with nothing scheduled next, or quick jobs sitting in one stage for over 14 days.</p>':''}
  <div id="plist">${arr.map(p=>{const nv=nextVisit(p.id),c=custOf(p),fg=fin()?projFig(p.id):null;
   return `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#project=${esc(p.id)}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(projName(p.id))}</b>${chip(pStage(p),'s-Qualified')}</div>
   <div class="small mut">${esc(c.name)}${p.systems&&p.systems!=='Existing installation'?' · '+esc(p.systems):''} · ${esc(p.existing?'Existing installation':PTYPE[pType(p)])}${p.careOf?' · C/o '+esc(uname(p.careOf).split(' ')[0]):''} · ${stageDays(p)}d in stage${p.target?' · target '+esc(fdate(p.target)):''}</div>
   <div class="small" style="margin-top:4px">${nv?`Next: <b>${esc(fdate(nv.date))}</b> ${esc(nv.purpose||VKINDS[nv.kind]||'')}`:'<span style="color:var(--red);font-weight:600">Nothing scheduled</span>'}${fg?` · Margin ${inr(fg.margin)}`:''}</div></a>`}).join('')||'<div class="card empty">Nothing here.</div>'}</div>`;
  const np=$('#newproj');if(np)np.onclick=()=>projSheet();const pco=$('#pco');if(pco)pco.onchange=()=>{S.pco=pco.value;render(true)};
- $('#pq').oninput=e=>{S.pq=e.target.value;const k=e.target.selectionStart;V.projects();const i=$('#pq');i.focus();i.setSelectionRange(k,k)}};
+ $('#pq').oninput=e=>{S.pq=e.target.value;const k=e.target.selectionStart;V.projects();const i=$('#pq');i.focus();i.setSelectionRange(k,k)};bindSort('projects',V.projects)};
 
 function projSheet(prefill={}){const p=prefill.id?A.projects.get(prefill.id):null,c=p?custOf(p):{name:prefill.name||'',phone:prefill.phone||''};const ty=p?pType(p):(prefill.type||'project');
  const team=p?.team||[S.email];
@@ -1534,18 +1536,25 @@ V.attendance=()=>{$('#title').textContent='Attendance';if(!(isMgr()||fin()||canS
  const r=$('#at_r');if(r)r.onchange=async()=>{await saveDoc('meta','acc',{kmRate:+r.value||0});if(LOCAL)A.meta.kmRate=+r.value||0;toast('Saved');V.attendance()}};
 
 /* ---------- jobs list ---------- */
+// One sort control for list screens; the choice is remembered per list.
+const SORTS={jobs:[['due','Date: soonest'],['new','Date: newest'],['cust','Customer A–Z'],['pri','Priority']],projects:[['next','Next visit'],['new','Newest'],['old','Oldest'],['name','Name A–Z'],['value','Order value']],tickets:[['new','Newest'],['old','Oldest'],['cust','Customer A–Z']]};
+const sortBar=k=>`<select id="so_${k}" aria-label="Sort" style="width:auto;min-height:40px;padding:6px 10px">${SORTS[k].map(([v,l])=>`<option value="${v}"${v===(S['so_'+k]||SORTS[k][0][0])?' selected':''}>Sort: ${l}</option>`).join('')}</select>`;
+const bindSort=(k,fn)=>{const x=$('#so_'+k);if(x)x.onchange=e=>{S['so_'+k]=e.target.value;try{localStorage.setItem('hz_so_'+k,e.target.value)}catch(_){}fn()}};
+['jobs','projects','tickets'].forEach(k=>{try{const v=localStorage.getItem('hz_so_'+k);if(v)S['so_'+k]=v}catch(_){}});
+const PRI_N={Urgent:0,High:1,Medium:2,Low:3};
 V.jobs=()=>{$('#title').textContent='Jobs';const f=S.jf||'Open',q=(S.jq||'').toLowerCase(),t=today(),mineOnly=!canSched();if(f==='To assign'&&mineOnly)S.jf='Open';
  let arr=[...W.visits.values()].filter(v=>v.status!=='cancelled'&&(!mineOnly||(v.who||[]).includes(S.email)));
  const F={...(canSched()?{'To assign':v=>v.status==='request'}:{}),Open:isOpenJob,Today:v=>isOpenJob(v)&&v.date===t,Overdue:v=>isOpenJob(v)&&v.date<t,Working:v=>running(v),Declined:v=>v.status==='declined',Completed:v=>v.status==='done',All:()=>true};
  const cnt=Object.fromEntries(Object.keys(F).map(k=>[k,arr.filter(F[k]).length]));
  arr=arr.filter(F[f]).filter(v=>!q||[v.no,v.custName,v.title,v.purpose,v.pname,v.site,v.phone].join(' ').toLowerCase().includes(q));
- arr.sort((a,b)=>f==='Completed'||f==='All'?((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||'')):((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
+ const so=S.so_jobs||(f==='Completed'||f==='All'?'new':'due'),dk=v=>(v.date||'')+(v.time||'');
+ arr.sort(so==='new'?(a,b)=>dk(b).localeCompare(dk(a)):so==='cust'?(a,b)=>(a.custName||'').localeCompare(b.custName||''):so==='pri'?(a,b)=>(PRI_N[a.priority]??2)-(PRI_N[b.priority]??2)||dk(a).localeCompare(dk(b)):(a,b)=>dk(a).localeCompare(dk(b)));
  $('#view').innerHTML=`${isExt()?'':workHdr('jobs')}
  ${canSched()?`<div style="display:grid;grid-template-columns:${canSched()?'1fr 1fr':'1fr'};gap:8px;margin-bottom:10px"><button class="pri" id="newjob">+ New job</button>${canSched()?'<a class="ghost" href="#fieldpay" style="text-align:center;padding:12px;border-radius:12px;text-decoration:none;font-weight:600">Field payments</a><a class="ghost" href="#dayrep" style="text-align:center;padding:12px;border-radius:12px;text-decoration:none;font-weight:600">Daily report</a>':''}${canSched()?'<a class="ghost" href="#assign" style="display:flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--line);text-decoration:none;font-weight:700">Schedule by technician</a>':''}</div>`:''}
  <div class="chips" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${Object.keys(F).map(k=>`<button data-jf="${k}" class="${k===f?'on':''}">${k} ${cnt[k]}</button>`).join('')}</div>
- <input id="jq" type="search" placeholder="Search job no, customer, place" value="${esc(S.jq||'')}" style="margin-bottom:8px">
+ <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-bottom:8px"><input id="jq" type="search" placeholder="Search job no, customer, place" value="${esc(S.jq||'')}">${sortBar('jobs')}</div>
  ${arr.slice(0,150).map(vRow).join('')||'<div class="card empty">No jobs here.</div>'}`;
- const nj=$('#newjob');if(nj)nj.onclick=()=>jobSheet();
+ const nj=$('#newjob');if(nj)nj.onclick=()=>jobSheet();bindSort('jobs',V.jobs);
  $('#jq').oninput=e=>{S.jq=e.target.value;const k=e.target.selectionStart;V.jobs();const i=$('#jq');i.focus();i.setSelectionRange(k,k)}};
 
 vRow=function(v){const late=isOpenJob(v)&&v.date<today(),run=running(v);const st=run?'Working':late?'Overdue':JSTATUS[v.status]||'Open';
@@ -1749,15 +1758,15 @@ subWork=function(){_subWork1();if(isExt())return;
 V.tickets=()=>{$('#title').textContent='Tickets';if(isExt()){location.hash='jobs';return}const f=S.tf||'Open',q=(S.tq||'').toLowerCase();
  let arr=[...W.tickets.values()];const F={Open:tOpen,'No job':t=>tOpen(t)&&!tJobs(t.id).length,Resolved:t=>t.status==='Resolved',Closed:t=>t.status==='Closed',All:()=>true};
  const cnt=Object.fromEntries(Object.keys(F).map(k=>[k,arr.filter(F[k]).length]));
- arr=arr.filter(F[f]).filter(t=>!q||[t.no,t.custName,t.phone,t.issue,t.cat].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+ arr=arr.filter(F[f]).filter(t=>!q||[t.no,t.custName,t.phone,t.issue,t.cat].join(' ').toLowerCase().includes(q));{const so=S.so_tickets||'new';arr.sort(so==='old'?(a,b)=>(a.createdAt||0)-(b.createdAt||0):so==='cust'?(a,b)=>(a.custName||'').localeCompare(b.custName||''):(a,b)=>(b.createdAt||0)-(a.createdAt||0))}
  $('#view').innerHTML=`${workHdr('tickets')}<button class="pri" id="newtkt" style="width:100%;margin-bottom:10px">+ New ticket</button>
  <div class="chips" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px">${Object.keys(F).map(k=>`<button data-tf="${k}" class="${k===f?'on':''}">${k} ${cnt[k]}</button>`).join('')}</div>
- <input id="tq" type="search" placeholder="Search ticket, customer, phone" value="${esc(S.tq||'')}" style="margin-bottom:8px">
+ <div style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-bottom:8px"><input id="tq" type="search" placeholder="Search ticket, customer, phone" value="${esc(S.tq||'')}">${sortBar('tickets')}</div>
  ${arr.slice(0,150).map(t=>{const js=tJobs(t.id),old=tOpen(t)&&Date.now()-(t.createdAt||0)>2*864e5;return `<a class="card" href="#ticket=${esc(t.id)}" style="display:block;text-decoration:none;color:inherit;${old?'border-left:4px solid var(--red)':''}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.custName||'')}</b>${chip(t.status,t.status==='Resolved'||t.status==='Closed'?'s-Won':t.status==='Open'?'s-Lost':'s-Qualified')}</div>
   <div class="small mut" style="display:flex;justify-content:space-between"><span>${esc(t.no||'')} · ${esc(t.cat||'')} · ${esc(t.bill||'')}</span><span>${tOpen(t)?ageTxt(t.createdAt)+' old':esc(fdate(ymd(new Date(t.resolvedAt||t.createdAt))))}</span></div>
   <div class="small" style="margin-top:4px">${esc(t.issue||'')}</div><div class="small mut">${js.length?js.length+' job'+(js.length>1?'s':'')+' · '+esc([...new Set(js.flatMap(j=>j.who||[]))].map(uname).join(', ')):'<span style="color:var(--red)">No job assigned</span>'}</div></a>`}).join('')||'<div class="card empty">No tickets here.</div>'}`;
  $('#newtkt').onclick=()=>ticketSheet();
- $('#tq').oninput=e=>{S.tq=e.target.value;const k=e.target.selectionStart;V.tickets();const i=$('#tq');i.focus();i.setSelectionRange(k,k)}};
+ $('#tq').oninput=e=>{S.tq=e.target.value;const k=e.target.selectionStart;V.tickets();const i=$('#tq');i.focus();i.setSelectionRange(k,k)};bindSort('tickets',V.tickets)};
 
 function custPicker(host,onPick,init){let sel=init||null;
  const draw=()=>{host.innerHTML=sel?`<div class="card" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:var(--bg)"><span><b>${esc(sel.name)}</b> <span class="mut small">${esc(sel.phone||'')}</span></span><button type="button" class="ghost" data-cp="chg">Change</button></div>`
