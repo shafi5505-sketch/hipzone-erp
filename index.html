@@ -942,7 +942,7 @@ V.accset=()=>{$('#title').textContent='Finance setup';if(!isAdmin()){$('#view').
    $('#ob_go').onclick=()=>loadOpening()}catch(err){toast('Could not read the file: '+err.message)}}};
 const OBSEC=[
  {k:'acc',sh:'Bank & Cash',t:'Bank & cash balances',h:['Account','Balance (₹)','Notes']},
- {k:'cust',sh:'Customers',t:'Customers with money due (projects)',h:['Customer name','Phone','Place','Project name','Order value (₹)','Received so far (₹)','Status (Ongoing / Completed)','Installed on','Warranty years','C/o','Site type','Other contact name','Relation','Other contact phone']},
+ {k:'cust',sh:'Customers',t:'Customer projects (dues and advances)',h:['Customer name','Phone','Place','Project name','Order value (₹)','Received so far (₹)','Status (Ongoing / Completed)','Installed on','Warranty years','C/o','Site type','Other contact name','Relation','Other contact phone']},
  {k:'ex',sh:'Existing customers',t:'Existing customers (customer database)',h:['Owner of Lead','Name','Country Code','Phone No.','Address','Site','Projects Done (Asset)','Warranty status','Installed on','Warranty years','Status','Check number','Notes','Other contact name','Relation','Other contact phone']},
  {k:'lead',sh:'Leads',t:'Leads / enquiries',h:['Name','Phone','Place','Services','Source','Owner','Notes']},
  {k:'vend',sh:'Vendors',t:'Vendors (what we owe)',h:['Vendor name','Phone','GSTIN','Credit days','Amount we owe (₹)','Oldest bill due date']},
