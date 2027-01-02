@@ -186,6 +186,7 @@ const RESULTS=[
 /* ================= state ================= */
 const S={me:null,email:'',users:new Map(),leads:new Map(),leadsReady:false,unsubLeads:null,
  f:{q:'',status:'Open',stage:'',temp:'',owner:'',source:'',district:''},more:80,rep:'90',importData:null};
+window.S=S; // reachable from onclick buttons
 let fs=null,auth=null,LOCAL=false;
 const isMgr=()=>['admin','manager'].includes(S.me?.role);
 const isAdmin=()=>S.me?.role==='admin';
@@ -1343,7 +1344,7 @@ V.dayrep=()=>{const md=S.drMode||'tech',TECH=md==='tech';$('#title').textContent
  const d=S.drDate||today(),dOf=t=>t?ymd(new Date(t)):'',hm=t=>t?new Date(t).toTimeString().slice(0,5):'';
  const PAY={collected:'Collected',pending:'Pending',na:'No charge',warranty:'Warranty',amc:'AMC'};
  const outcome=v=>{const o=[];
-  if(v.status==='done'&&dOf(v.doneAt)===d){const py=v.pay||{};o.push({k:'done',txt:'Completed',pay:py.st?`${PAY[py.st]||py.st}${+py.amt?' '+inr(py.amt):''}${py.st==='pending'&&py.due?' · promised '+fdate(py.due):''}${+py.paidBefore?' (paid earlier '+inr(py.paidBefore)+')':''}`:'',note:v.doneNote||'',ok:v.custOk})}
+  if(v.status==='done'&&dOf(v.doneAt)===d){const py=v.pay||{};o.push({k:'done',txt:'Completed',pay:py.st?`${PAY[py.st]||py.st}${+py.amt?' '+inr(py.amt):''}${py.st==='pending'&&py.due?' · promised '+fdate(py.due):''}${+py.paidBefore?(+py.paidBefore>=+py.amt?' (entered earlier)':' (incl. '+inr(py.paidBefore)+' entered earlier)'):''}`:'',note:v.doneNote||'',ok:v.custOk})}
   for(const h of (v.hist||[]).filter(h=>dOf(h.t)===d)){if(h.act==='extend')o.push({k:'ext',txt:'Continues on '+fdate(h.to)});else if(h.act==='postpone')o.push({k:'pp',txt:'Postponed to '+fdate(h.to),note:h.why});else if(h.act==='reschedule')o.push({k:'rs',txt:'Rescheduled '+fdate(h.from)+' → '+fdate(h.to)});else if(h.act==='cancel')o.push({k:'cx',txt:'Cancelled',note:h.why})}
   if(v.status==='cancelled'&&dOf(v.cancelledAt)===d&&!o.some(x=>x.k==='cx'))o.push({k:'cx',txt:'Cancelled',note:v.cancelWhy||''});
   if(!o.length&&v.date===d){o.push(v.status==='cancelled'?{k:'cx',txt:'Cancelled',note:v.cancelWhy||''}:v.status==='request'?{k:'req',txt:'Request, not assigned'}:isOpenJob(v)?{k:'open',txt:(v.segs||[]).length?'Started, not finished':'Not started'}:v.status==='declined'?{k:'open',txt:'Declined'}:{k:'open',txt:v.status})}
@@ -1359,7 +1360,7 @@ V.dayrep=()=>{const md=S.drMode||'tech',TECH=md==='tech';$('#title').textContent
  const C={done:'var(--green,#2f855a)',ext:'#b7791f',pp:'#b7791f',rs:'#2b6cb0',cx:'var(--red)',open:'var(--red)',req:'#718096',fu:'#2b6cb0'};
  const jobLine=({v,o})=>`<div style="border-top:1px solid var(--line,#e5e7eb);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><a href="#job=${esc(v.id)}" style="color:inherit;text-decoration:none"><b>${esc(v.custName||'')}</b> <span class="small mut">${esc(v.no||'')} · ${esc(v.time||'')}</span></a><span class="small mut">${esc(diffLbl(v.diffFinal||v.diffSite||jDiff(v)))}${hrsOn(v)>0.05?' · '+(Math.round(hrsOn(v)*10)/10)+' h':''}</span></div>
   <div class="small">${esc(v.title||'')}${(v.who||[]).length>1?` <span class="mut">· with ${esc((v.who||[]).slice(1).map(uname).join(', '))}</span>`:''}</div>
-  ${o.map(x=>`<div class="small" style="margin-top:2px"><b style="color:${C[x.k]||'inherit'}">${esc(x.txt)}</b>${x.pay?` · <b style="color:${/^Pending/.test(x.pay)?'var(--red)':'inherit'}">${esc(x.pay)}</b>`:''}${x.ok===false?' · <span style="color:var(--red)">customer not satisfied</span>':''}${x.note?`<div class="mut">${esc(x.note)}</div>`:''}</div>`).join('')}</div>`;
+  ${o.map(x=>`<div class="small" style="margin-top:2px"><b style="color:${C[x.k]||'inherit'}">${esc(x.txt)}</b>${x.pay?` · <b style="color:${/^Pending/.test(x.pay)?'var(--red)':'inherit'}">${esc(x.pay)}</b>`:''}${x.ok===true?' · customer confirmed':x.ok===false?' · <span class="mut">not confirmed by customer</span>':''}${x.note?`<div class="mut">${esc(x.note)}</div>`:''}</div>`).join('')}</div>`;
  const pHead=e=>{const p=[...(W.punches?.values()||[])].find(p=>p.email===e&&p.date===d);if(!p)return '<span class="small mut">No punch</span>';const f=kmFlag(p);
   return `<span class="small mut">In ${hm(p.in?.t)}${p.out?' · Out '+hm(p.out.t):' · not punched out'}${p.kmDay!=null&&p.kmDay!==''?' · '+p.kmDay+' km':''}</span>${f?` <span class="small" style="color:var(--red)">⚠ ${esc(f)}</span>`:''}`};
  const mine=e=>jobs.filter(x=>(x.v.who||[]).includes(e)).sort((a,b)=>(a.v.time||'').localeCompare(b.v.time||''));
@@ -1367,7 +1368,7 @@ V.dayrep=()=>{const md=S.drMode||'tech',TECH=md==='tech';$('#title').textContent
  const txt=`*Hipzone ${TECH?'technician':'operations'} report · ${fdate(d)}*\nDone ${cnt('done')} · Continued ${cnt('ext')} · Postponed ${cnt('pp')} · Rescheduled ${cnt('rs')} · Cancelled ${cnt('cx')} · Not done ${cnt('open')}\n`+(TECH?'':`Collected ${inr(sm(col))} · Pending ${inr(pend)} · Expenses ${inr(sm(exp))}\nTickets: ${tNew.length} new, ${tClosed.length} closed\n`)+
   people.map(e=>`\n*${uname(e)}*\n`+(mine(e).map(({v,o})=>`• ${v.custName||''} (${v.no||''}): ${o.map(x=>x.txt+(x.pay?' · '+x.pay:'')+(x.note?' · '+x.note:'')).join('; ')}`).join('\n')||'• No jobs')).join('\n');
  AN.dayrep=()=>csvDl('hipzone-'+(TECH?'technicians':'operations')+'-'+d,['Date','Person','Lead','Customer','Job','Time','Type','Difficulty','What happened','Payment','Note','Hours'],people.flatMap(e=>mine(e).flatMap(({v,o})=>o.map(x=>[d,uname(e),(v.who||[])[0]===e?'Yes':'Helper',v.custName||'',v.no||'',v.time||'',v.cat||'',diffLbl(v.diffFinal||v.diffSite||jDiff(v)),x.txt,x.pay||'',x.note||'',Math.round(hrsOn(v)*10)/10]))));
- $('#view').innerHTML=`<a href="#jobs" class="small no-print">‹ Jobs</a>
+ $('#view').innerHTML=`<div id="dr_box"><a href="#jobs" class="small no-print">‹ Jobs</a>
  <div class="pick no-print" id="dr_md" style="margin:6px 0 8px"><button type="button" data-v="tech" class="${TECH?'on':''}">Technicians</button><button type="button" data-v="ops" class="${TECH?'':'on'}">Operations (all)</button></div>
  <h2 style="margin-bottom:2px">${TECH?'Technician field report':'Operations report'}</h2><div class="small mut" style="margin-bottom:8px">Hipzone Automation · ${esc(fdate(d))}</div>
  <div class="no-print" style="display:flex;gap:8px;align-items:end;margin-bottom:8px"><label class="f" style="flex:1;margin:0">Date<input type="date" id="dr_d" value="${esc(d)}"></label><button class="ghost" id="dr_prev" style="padding:10px 12px">‹</button><button class="ghost" id="dr_next" style="padding:10px 12px">›</button></div>
@@ -1375,9 +1376,9 @@ V.dayrep=()=>{const md=S.drMode||'tech',TECH=md==='tech';$('#title').textContent
  ${TECH?'':`<div class="kpis"><div class="kpi"><b style="font-size:19px">${inr(sm(col))}</b><span>Collected</span></div><div class="kpi red"><b style="font-size:19px">${inr(pend)}</b><span>Pending from today</span></div><div class="kpi"><b style="font-size:19px">${inr(sm(exp))}</b><span>Expenses</span></div></div>
  <div class="card small">Tickets: <b>${tNew.length}</b> new · <b>${tClosed.length}</b> closed${tNew.length?'<div class="mut">'+tNew.map(t=>esc((t.no||'')+' '+(t.custName||''))).join(', ')+'</div>':''}</div>`}
  ${people.length?people.map(e=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(uname(e))}</b>${pHead(e)}</div>${mine(e).map(jobLine).join('')||'<div class="small mut" style="padding-top:6px">No jobs on this day.</div>'}</div>`).join(''):'<div class="card empty small">No field work on this day.</div>'}
- <div class="no-print" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px"><a class="pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}" style="text-align:center;padding:12px;border-radius:12px;text-decoration:none;font-weight:700">WhatsApp</a><button class="ghost" onclick="AN.dayrep()">CSV</button><button class="ghost" id="dr_pdf">Print / PDF</button></div>
- <p class="small mut">A job shows on the day it was planned for, finished, moved or cancelled, or had a payment follow-up. Hours are timer hours on that day.</p>`;
- $('#dr_pdf').onclick=()=>{const t0=document.title;document.title=`Hipzone ${TECH?'technician':'operations'} report ${d}`;window.print();setTimeout(()=>document.title=t0,1500)};
+ <div class="no-print" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px"><a class="pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}" style="text-align:center;padding:12px;border-radius:12px;text-decoration:none;font-weight:700">WhatsApp</a><button class="ghost" onclick="AN.dayrep()">CSV</button><button class="ghost" id="dr_pdf">Share PDF</button></div>
+ <p class="small mut">A job shows on the day it was planned for, finished, moved or cancelled, or had a payment follow-up. Hours are timer hours on that day.</p></div>`;
+ $('#dr_pdf').onclick=async()=>{const bt=$('#dr_pdf');bt.disabled=true;try{await pdfOf($('#dr_box'),`Hipzone ${TECH?'technician':'operations'} report ${d}`)}catch(e){toast('PDF failed: '+(e.message||e))}finally{bt.disabled=false}};
  $('#dr_md').onclick=e=>{const b=e.target.closest('[data-v]');if(b&&b.dataset.v!==md){S.drMode=b.dataset.v;V.dayrep()}};
  const go=x=>{S.drDate=x;V.dayrep()};$('#dr_d').onchange=e=>go(e.target.value||today());$('#dr_prev').onclick=()=>go(addDays(d,-1));$('#dr_next').onclick=()=>go(addDays(d,1))};
 V.fieldpay=()=>{$('#title').textContent='Field payments';if(!canSched()){location.hash='jobs';return}
@@ -1822,8 +1823,19 @@ function periodRange(k){const t=today(),y=+t.slice(0,4),m=+t.slice(5,7);const pa
 const inR=(d,[a,b])=>d&&d>=a&&d<=b;
 function bars(rows,fmt=v=>v,max){const mx=max||Math.max(1,...rows.map(r=>Math.abs(r[1])));return rows.map(([k,v,extra])=>`<div style="display:grid;grid-template-columns:minmax(90px,34%) 1fr auto;gap:8px;align-items:center;margin:5px 0;font-size:13px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(k)}</span><span style="background:var(--bg);border-radius:6px;height:14px;overflow:hidden"><span style="display:block;height:100%;width:${Math.max(2,Math.abs(v)/mx*100)}%;background:${v<0?'var(--red)':'var(--gold)'};border-radius:6px"></span></span><b>${fmt(v)}${extra?` <span class="mut" style="font-weight:400">${esc(extra)}</span>`:''}</b></div>`).join('')||'<p class="mut small">No data in this period.</p>'}
 function csvDl(name,head,rows){const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};const s=[head,...rows].map(r=>r.map(q).join(',')).join('\n');
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+s],{type:'text/csv'}));a.download=name+'.csv';document.body.appendChild(a);a.click();a.remove()}
-const AN={};
+ saveFile(new Blob(['\ufeff'+s],{type:'text/csv'}),name+'.csv')}
+// iPhone home-screen apps block downloads and print: share the file instead (WhatsApp, Files, Mail), else download.
+async function saveFile(blob,fname){try{const f=new File([blob],fname,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:fname});return}}catch(e){if(e&&e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+const loadJs=src=>new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`)){ok();return}const x=document.createElement('script');x.src=src;x.onload=ok;x.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(x)});
+// Page section -> A4 PDF (as an image, split across pages).
+async function pdfOf(el,fname){toast('Making PDF…');await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+ document.body.classList.add('pdfing');let cv;try{cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true,ignoreElements:n=>n.classList&&n.classList.contains('no-print')})}finally{document.body.classList.remove('pdfing')}
+ const pdf=new jspdf.jsPDF({unit:'mm',format:'a4'}),W=210,H=297,m=8,iw=W-2*m,ph=Math.floor(cv.width*(H-2*m)/iw);
+ for(let y=0,pg=0;y<cv.height;y+=ph,pg++){const c=document.createElement('canvas');c.width=cv.width;c.height=Math.min(ph,cv.height-y);c.getContext('2d').drawImage(cv,0,y,cv.width,c.height,0,0,cv.width,c.height);
+  if(pg)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',.92),'JPEG',m,m,iw,c.height*iw/cv.width)}
+ await saveFile(pdf.output('blob'),fname+'.pdf')}
+const AN=window.AN={};  // global so onclick="AN.x()" buttons can reach it
 V.analytics=()=>{$('#title').textContent='Analysis';if(isExt()){location.hash='today';return}const pk=S.anP||'month',R=periodRange(pk),sec=S.anS||(fin()?'money':'sales');
  const P={month:'This month',lastmonth:'Last month',quarter:'This quarter',fy:'This FY',all:'All time',custom:'Custom'};
  const secs=[...(fin()?[['money','Money']]:[]),['sales','Sales'],['projects','Projects'],['field','Field & support'],...(isMgr()||fin()?[['people','People']]:[])];
@@ -2016,7 +2028,7 @@ function homeTiles(){if(isExt())return'';const t=today(),T=(href,val,lab,cls='',
   const vdue=pAll('parties').filter(p=>p.kind==='vendor').reduce((s,p)=>s+Math.max(0,-bal('vend:'+p.id)),0);
   h+=`<div class="kpis">${T('#money',inr(cash),'Cash + bank')}${T('#parties=customer',inr(recv),'To collect',recv?'red':'')}${T('#parties=vendor',inr(vdue),'Vendors to pay')}</div>`}
  if(fin()){const sd=siteDues();if(sd.length){const late=sd.filter(v=>v.pay.st==='pending'&&v.pay.due&&v.pay.due<t).length;h+=`<a class="card" href="#money" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--red)"><b>${inr(sd.reduce((s,v)=>s+(+v.pay.amt||0),0))} to collect from ${sd.length} site job${sd.length>1?'s':''}</b><div class="small mut">${late?late+' late · ':''}Tap to remind or record payment.</div></a>`}}
- if(canSched()){const od=[...W.visits.values()].filter(v=>isOpenJob(v)&&v.date<t);if(od.length)h+=`<a class="card" href="#jobs" data-jfgo="Overdue" onclick="S.jf='Overdue'" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--amb)"><b>${od.length} job${od.length>1?'s':''} not finished on the planned day</b><div class="small mut">Open each one: continue tomorrow, postpone or reschedule.</div></a>`}
+ if(canSched()){const od=[...W.visits.values()].filter(v=>isOpenJob(v)&&v.date<t);if(od.length)h+=`<a class="card" href="#jobs" data-jfgo="Overdue" onclick="window.S&&(S.jf='Overdue')" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--amb)"><b>${od.length} job${od.length>1?'s':''} not finished on the planned day</b><div class="small mut">Open each one: continue tomorrow, postpone or reschedule.</div></a>`}
  const rq=[...W.visits.values()].filter(v=>v.status==='request');if(canSched()&&rq.length){const soon=rq.filter(v=>v.date<=addDays(t,1)).length;h+=`<a class="card" href="#jobs" data-jfgo="To assign" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--red)"><b>${rq.length} site visit${rq.length>1?'s':''} to assign</b><div class="small mut">${soon?soon+' for today or tomorrow · ':''}from CRM. Tap to choose who goes.</div></a>`}
  if(isMgr()&&rm)h+=`<a class="card" href="#rma" data-rfgo="Overdue back" style="display:block;text-decoration:none;color:inherit;background:var(--ambbg);border-color:#f0d9a0"><b>${rm} warranty item${rm>1?'s':''} overdue from the company</b><div class="mut small">Follow up with the supplier.</div></a>`;
  return h}
