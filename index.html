@@ -1338,7 +1338,8 @@ function bindPunch(){const i=$('#punch_in');if(i)i.onclick=()=>openSheet(`<h3>Pu
    if(await saveDoc('punches',p.id,d)){if(LOCAL)Object.assign(p,d);closeSheet();toast('Punched out');render(true)}}}}
 
 /* Daily field report: per person, every job touched that day and what happened, with payment, plus attendance and tickets. */
-V.dayrep=()=>{$('#title').textContent='Daily field report';if(!canSched()){location.hash='jobs';return}
+V.dayrep=()=>{const md=S.drMode||'tech',TECH=md==='tech';$('#title').textContent=TECH?'Technician report':'Operations report';if(!canSched()){location.hash='jobs';return}
+ const isTech=e=>(S.users.get(e)?.role||'')==='technician';
  const d=S.drDate||today(),dOf=t=>t?ymd(new Date(t)):'',hm=t=>t?new Date(t).toTimeString().slice(0,5):'';
  const PAY={collected:'Collected',pending:'Pending',na:'No charge',warranty:'Warranty',amc:'AMC'};
  const outcome=v=>{const o=[];
@@ -1348,13 +1349,13 @@ V.dayrep=()=>{$('#title').textContent='Daily field report';if(!canSched()){locat
   if(!o.length&&v.date===d){o.push(v.status==='cancelled'?{k:'cx',txt:'Cancelled',note:v.cancelWhy||''}:v.status==='request'?{k:'req',txt:'Request, not assigned'}:isOpenJob(v)?{k:'open',txt:(v.segs||[]).length?'Started, not finished':'Not started'}:v.status==='declined'?{k:'open',txt:'Declined'}:{k:'open',txt:v.status})}
   for(const l of (v.pay?.log||[]).filter(l=>dOf(l.t)===d))o.push({k:'fu',txt:'Payment follow-up',note:l.note});return o};
  const hrsOn=v=>(v.segs||[]).reduce((s,x)=>{const a=Math.max(x.s,new Date(d+'T00:00').getTime()),b=Math.min(x.e||Date.now(),new Date(d+'T23:59:59').getTime());return s+Math.max(0,b-a)},0)/36e5;
- const jobs=[...W.visits.values()].map(v=>({v,o:outcome(v)})).filter(x=>x.o.length);
+ const jobs=[...W.visits.values()].map(v=>({v,o:outcome(v)})).filter(x=>x.o.length&&(!TECH||(x.v.who||[]).some(isTech)));
  const cnt=k=>jobs.filter(x=>x.o.some(o=>o.k===k)).length;
  const TX=fin()?pAll('txns').filter(isFieldTx):[...(W.ftx?.values()||[])];
  const col=TX.filter(x=>x.type==='receipt'&&x.date===d),exp=TX.filter(x=>x.type==='expense'&&x.date===d),sm=a=>a.reduce((s,x)=>s+(+x.amt||0),0);
  const pend=jobs.filter(x=>x.v.status==='done'&&dOf(x.v.doneAt)===d&&x.v.pay?.st==='pending').reduce((s,x)=>s+(+x.v.pay.amt||0),0);
  const tks=[...(W.tickets?.values()||[])],tNew=tks.filter(t=>dOf(t.createdAt)===d),tClosed=tks.filter(t=>dOf(t.closedAt||t.resolvedAt)===d);
- const people=[...new Set([...jobs.flatMap(x=>x.v.who||[]),...[...(W.punches?.values()||[])].filter(p=>p.date===d).map(p=>p.email)])].sort((a,b)=>uname(a).localeCompare(uname(b)));
+ const people=[...new Set([...jobs.flatMap(x=>x.v.who||[]),...[...(W.punches?.values()||[])].filter(p=>p.date===d).map(p=>p.email)])].filter(e=>!TECH||isTech(e)).sort((a,b)=>uname(a).localeCompare(uname(b)));
  const C={done:'var(--green,#2f855a)',ext:'#b7791f',pp:'#b7791f',rs:'#2b6cb0',cx:'var(--red)',open:'var(--red)',req:'#718096',fu:'#2b6cb0'};
  const jobLine=({v,o})=>`<div style="border-top:1px solid var(--line,#e5e7eb);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><a href="#job=${esc(v.id)}" style="color:inherit;text-decoration:none"><b>${esc(v.custName||'')}</b> <span class="small mut">${esc(v.no||'')} · ${esc(v.time||'')}</span></a><span class="small mut">${esc(diffLbl(v.diffFinal||v.diffSite||jDiff(v)))}${hrsOn(v)>0.05?' · '+(Math.round(hrsOn(v)*10)/10)+' h':''}</span></div>
   <div class="small">${esc(v.title||'')}${(v.who||[]).length>1?` <span class="mut">· with ${esc((v.who||[]).slice(1).map(uname).join(', '))}</span>`:''}</div>
@@ -1363,17 +1364,21 @@ V.dayrep=()=>{$('#title').textContent='Daily field report';if(!canSched()){locat
   return `<span class="small mut">In ${hm(p.in?.t)}${p.out?' · Out '+hm(p.out.t):' · not punched out'}${p.kmDay!=null&&p.kmDay!==''?' · '+p.kmDay+' km':''}</span>${f?` <span class="small" style="color:var(--red)">⚠ ${esc(f)}</span>`:''}`};
  const mine=e=>jobs.filter(x=>(x.v.who||[]).includes(e)).sort((a,b)=>(a.v.time||'').localeCompare(b.v.time||''));
  // WhatsApp / copy text
- const txt=`*Hipzone field report · ${fdate(d)}*\nDone ${cnt('done')} · Continued ${cnt('ext')} · Postponed ${cnt('pp')} · Rescheduled ${cnt('rs')} · Cancelled ${cnt('cx')} · Not done ${cnt('open')}\nCollected ${inr(sm(col))} · Pending ${inr(pend)} · Expenses ${inr(sm(exp))}\nTickets: ${tNew.length} new, ${tClosed.length} closed\n`+
+ const txt=`*Hipzone ${TECH?'technician':'operations'} report · ${fdate(d)}*\nDone ${cnt('done')} · Continued ${cnt('ext')} · Postponed ${cnt('pp')} · Rescheduled ${cnt('rs')} · Cancelled ${cnt('cx')} · Not done ${cnt('open')}\n`+(TECH?'':`Collected ${inr(sm(col))} · Pending ${inr(pend)} · Expenses ${inr(sm(exp))}\nTickets: ${tNew.length} new, ${tClosed.length} closed\n`)+
   people.map(e=>`\n*${uname(e)}*\n`+(mine(e).map(({v,o})=>`• ${v.custName||''} (${v.no||''}): ${o.map(x=>x.txt+(x.pay?' · '+x.pay:'')+(x.note?' · '+x.note:'')).join('; ')}`).join('\n')||'• No jobs')).join('\n');
- AN.dayrep=()=>csvDl('hipzone-field-'+d,['Date','Person','Lead','Customer','Job','Time','Type','Difficulty','What happened','Payment','Note','Hours'],people.flatMap(e=>mine(e).flatMap(({v,o})=>o.map(x=>[d,uname(e),(v.who||[])[0]===e?'Yes':'Helper',v.custName||'',v.no||'',v.time||'',v.cat||'',diffLbl(v.diffFinal||v.diffSite||jDiff(v)),x.txt,x.pay||'',x.note||'',Math.round(hrsOn(v)*10)/10]))));
- $('#view').innerHTML=`<a href="#jobs" class="small no-print">‹ Jobs</a><h2>Daily field report</h2>
+ AN.dayrep=()=>csvDl('hipzone-'+(TECH?'technicians':'operations')+'-'+d,['Date','Person','Lead','Customer','Job','Time','Type','Difficulty','What happened','Payment','Note','Hours'],people.flatMap(e=>mine(e).flatMap(({v,o})=>o.map(x=>[d,uname(e),(v.who||[])[0]===e?'Yes':'Helper',v.custName||'',v.no||'',v.time||'',v.cat||'',diffLbl(v.diffFinal||v.diffSite||jDiff(v)),x.txt,x.pay||'',x.note||'',Math.round(hrsOn(v)*10)/10]))));
+ $('#view').innerHTML=`<a href="#jobs" class="small no-print">‹ Jobs</a>
+ <div class="pick no-print" id="dr_md" style="margin:6px 0 8px"><button type="button" data-v="tech" class="${TECH?'on':''}">Technicians</button><button type="button" data-v="ops" class="${TECH?'':'on'}">Operations (all)</button></div>
+ <h2 style="margin-bottom:2px">${TECH?'Technician field report':'Operations report'}</h2><div class="small mut" style="margin-bottom:8px">Hipzone Automation · ${esc(fdate(d))}</div>
  <div class="no-print" style="display:flex;gap:8px;align-items:end;margin-bottom:8px"><label class="f" style="flex:1;margin:0">Date<input type="date" id="dr_d" value="${esc(d)}"></label><button class="ghost" id="dr_prev" style="padding:10px 12px">‹</button><button class="ghost" id="dr_next" style="padding:10px 12px">›</button></div>
  <div class="kpis"><div class="kpi"><b style="font-size:19px">${cnt('done')}</b><span>Completed</span></div><div class="kpi"><b style="font-size:19px">${cnt('ext')+cnt('pp')+cnt('rs')}</b><span>Moved (continue / postpone / reschedule)</span></div><div class="kpi red"><b style="font-size:19px">${cnt('open')+cnt('cx')}</b><span>Not done / cancelled</span></div></div>
- <div class="kpis"><div class="kpi"><b style="font-size:19px">${inr(sm(col))}</b><span>Collected</span></div><div class="kpi red"><b style="font-size:19px">${inr(pend)}</b><span>Pending from today</span></div><div class="kpi"><b style="font-size:19px">${inr(sm(exp))}</b><span>Expenses</span></div></div>
- <div class="card small">Tickets: <b>${tNew.length}</b> new · <b>${tClosed.length}</b> closed${tNew.length?'<div class="mut">'+tNew.map(t=>esc((t.no||'')+' '+(t.custName||''))).join(', ')+'</div>':''}</div>
+ ${TECH?'':`<div class="kpis"><div class="kpi"><b style="font-size:19px">${inr(sm(col))}</b><span>Collected</span></div><div class="kpi red"><b style="font-size:19px">${inr(pend)}</b><span>Pending from today</span></div><div class="kpi"><b style="font-size:19px">${inr(sm(exp))}</b><span>Expenses</span></div></div>
+ <div class="card small">Tickets: <b>${tNew.length}</b> new · <b>${tClosed.length}</b> closed${tNew.length?'<div class="mut">'+tNew.map(t=>esc((t.no||'')+' '+(t.custName||''))).join(', ')+'</div>':''}</div>`}
  ${people.length?people.map(e=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(uname(e))}</b>${pHead(e)}</div>${mine(e).map(jobLine).join('')||'<div class="small mut" style="padding-top:6px">No jobs on this day.</div>'}</div>`).join(''):'<div class="card empty small">No field work on this day.</div>'}
- <div class="no-print" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px"><a class="pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}" style="text-align:center;padding:12px;border-radius:12px;text-decoration:none;font-weight:700">WhatsApp</a><button class="ghost" onclick="AN.dayrep()">CSV</button><button class="ghost" onclick="window.print()">Print / PDF</button></div>
+ <div class="no-print" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px"><a class="pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt)}" style="text-align:center;padding:12px;border-radius:12px;text-decoration:none;font-weight:700">WhatsApp</a><button class="ghost" onclick="AN.dayrep()">CSV</button><button class="ghost" id="dr_pdf">Print / PDF</button></div>
  <p class="small mut">A job shows on the day it was planned for, finished, moved or cancelled, or had a payment follow-up. Hours are timer hours on that day.</p>`;
+ $('#dr_pdf').onclick=()=>{const t0=document.title;document.title=`Hipzone ${TECH?'technician':'operations'} report ${d}`;window.print();setTimeout(()=>document.title=t0,1500)};
+ $('#dr_md').onclick=e=>{const b=e.target.closest('[data-v]');if(b&&b.dataset.v!==md){S.drMode=b.dataset.v;V.dayrep()}};
  const go=x=>{S.drDate=x;V.dayrep()};$('#dr_d').onchange=e=>go(e.target.value||today());$('#dr_prev').onclick=()=>go(addDays(d,-1));$('#dr_next').onclick=()=>go(addDays(d,1))};
 V.fieldpay=()=>{$('#title').textContent='Field payments';if(!canSched()){location.hash='jobs';return}
  const mo=S.fpMonth||today().slice(0,7),t=today(),TX=fin()?pAll('txns').filter(isFieldTx):[...(W.ftx?.values()||[])];
