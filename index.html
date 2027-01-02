@@ -118,7 +118,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
  <a href="#leads" data-r="leads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h5M17 7h5M19 15h3"/></svg>Leads</a>
  <a href="#add" data-r="add" class="add"><span class="plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M12 5v14M5 12h14"/></svg></span>Add</a>
  <a href="#jobs" data-r="jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg>Work</a>
- <a href="#money" data-r="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 6V4h12v2"/></svg>Money</a>
+ <a href="#money" data-r="money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 6V4h12v2"/></svg>Finance</a>
  <a href="#more" data-r="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>More</a>
 </nav>
 <div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
@@ -404,17 +404,15 @@ V.reports=()=>{$('#title').textContent='Reports';
 
 V.more=()=>{$('#title').textContent='More';
  $('#view').innerHTML=`<h2>More</h2><div class="card"><b>${esc(S.me.name||S.email)}</b><div class="mut small">${esc(S.email)} · ${esc(ROLES[S.me.role]||S.me.role)}</div></div>
- ${['admin','manager','sales'].includes(S.me.role)||fin()?`<a class="card" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--gold)" href="quote/" target="_blank" rel="noopener"><b>Quotations</b><div class="mut small">Make quotations with the shared product list. Opens the quotation app with the same login.</div></a>`:''}
  ${(()=>{const st=pushState();if(st==='hide')return'';const t={on:'On for this phone',off:'Off',fix:'Needs turning on again',blocked:'Blocked in phone settings','ios-home':'Add to Home Screen first',unsupported:'Not supported in this browser'}[st];return`<div class="card"><b>Job alerts</b><div class="mut small">${t}</div>${['off','fix'].includes(st)?'<button class="pri" id="push_on" style="margin-top:8px">Turn on alerts</button>':''}</div>`})()}
- <a class="card" style="display:block;text-decoration:none;color:inherit" href="#reports"><b>CRM reports</b><div class="mut small">Leads by source, owner, stage, lost reasons</div></a>
- ${isAdmin()?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#team"><b>Team</b><div class="mut small">Add staff emails and set who sees what</div></a><a class="card" style="display:block;text-decoration:none;color:inherit" href="#import"><b>Import leads</b><div class="mut small">Load the converted Google Sheet CRM file</div></a>`:''}
- ${!isExt()&&(isMgr()||fin())?`<a class="card" style="display:block;text-decoration:none;color:inherit;border-left:4px solid var(--gold)" href="#analytics"><b>Analysis dashboard</b><div class="mut small">Money, sales, projects, field work and people, by period, with Excel download</div></a>`:''}
- ${!isExt()?`<a class="card" style="display:block;text-decoration:none;color:inherit" href="#leave"><b>Leave</b><div class="mut small">Apply for leave${isMgr()||fin()?', approve requests':''} and see your balance</div></a>`:''}
- ${isAdmin()?'<a class="card" style="display:block;text-decoration:none;color:inherit" href="#activity"><b>Activity log</b><div class="mut small">Who added, changed or deleted what, logins and imports, with undo</div></a>':''}
- ${canSched()?'<a class="card" style="display:block;text-decoration:none;color:inherit" href="#dayrep"><b>Daily field report</b><div class="mut small">Each person\'s sites for a day: done, moved, cancelled, payment</div></a>':''}
- ${canSched()?'<a class="card" style="display:block;text-decoration:none;color:inherit" href="#stdhours"><b>Standard hours</b><div class="mut small">Hours per job type and difficulty, used for estimates and productivity</div></a>':''}
- ${isMgr()||fin()||canSched()?'<a class="card" style="display:block;text-decoration:none;color:inherit" href="#attendance"><b>Attendance & travel</b><div class="mut small">Punch in and out times, hours, km and jobs per person</div></a>':''}
- <div class="card"><b>Job alerts</b><div class="mut small" style="margin-bottom:8px">Get a phone notification when a job is assigned to you while the app is open. Full background push comes with the server upgrade.</div><button class="ghost" id="nt_on">${window.Notification&&Notification.permission==='granted'?'Alerts are on':'Turn on alerts'}</button></div>
+ ${(()=>{const it=(h,t,d,ok=true,ext='')=>ok?`<a href="${h}" ${ext} style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 2px;border-top:1px solid var(--line);text-decoration:none;color:inherit"><span><b style="font-weight:600">${t}</b>${d?`<div class="mut small">${d}</div>`:''}</span><span class="mut">›</span></a>`:'';
+  const grp=(t,rows)=>{const h=rows.join('');return h?`<div class="card" style="padding:10px 14px"><div class="small" style="font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin-bottom:2px">${t}</div>${h}</div>`:''};
+  const sales=['admin','manager','sales'].includes(S.me.role)||fin();
+  return grp('Sales',[it('quote/','Quotations','Shared product list, same login',sales,'target="_blank" rel="noopener"'),it('#leads','Leads','',!isExt()),it('#reports','Sales reports','Source, owner, stage, lost reasons'),it('#import','Import leads','From the Google Sheet CRM',isAdmin())])
+  +grp('Operations',[it('#jobs','Jobs','',true),it('#assign','Schedule by technician','',canSched()),it('#tickets','Tickets','',!isExt()),it('#projects','Projects','',!isExt()),it('#fieldpay','Field payments','Not received yet, collected, expenses',canSched()),it('#dayrep','Daily field report','Technicians and operations',canSched()),it('#stdhours','Standard hours','Per job type and difficulty',canSched()),it('#rma','Warranty returns','',isMgr()||fin())])
+  +grp('Finance',[it('#money','Finance','Entries, cash and bank',fin()),it('#parties=customer','Customers','To collect, aging, reminders',fin()),it('#parties=vendor','Vendors','What we owe',fin()),it('#payroll','Salary','Salary due and payments',fin()),it('#items','Inventory','Stock items and levels',fin()||isMgr()),it('#accounts','Ledger & bank','Accounts and bank reconciliation',fin()),it('#accrep','Financial reports','Profit and loss, balance sheet',fin())])
+  +grp('People',[it('#team','Team','Staff, roles and access',isAdmin()),it('#attendance','Attendance & travel','Punches, hours, km',isMgr()||fin()||canSched()),it('#leave','Leave','Apply'+(isMgr()||fin()?', approve':'')+', balance',!isExt())])
+  +grp('Admin',[it('#analytics','Analytics','By period, with Excel download',!isExt()&&(isMgr()||fin())),it('#activity','Activity log','Who changed what, with undo',isAdmin()),it('#accset','Finance setup','Opening balances, imports, lock month, invoice details',isAdmin())])})()}
  <div class="card"><b>Install on your phone</b><div class="mut small">Android: open this page in Chrome, tap ⋮ then Add to Home screen. iPhone: open in Safari, tap Share then Add to Home Screen.</div></div>
  <div class="card"><b>Voice typing</b><div class="mut small">In any note box, tap the microphone on your phone keyboard to speak in Malayalam or English instead of typing.</div></div>
  ${!LOCAL?'<button class="ghost" id="so" style="width:100%">Sign out</button>':''}`;
@@ -473,7 +471,7 @@ const INC_CATS=['Sales','Service charge','AMC','Other income'];
 const MODES=['UPI','Bank transfer','Cash','Cheque','Card'];
 const BANKS=[['bank:sib','SIB Bank'],['bank:hdfc','HDFC Bank'],['cash:office','Office cash']];
 const GROUPCOS=[['co:strive','Strive'],['co:aqua','Aqua Labs']];
-const TTYPES={receipt:'Payment received',expense:'Expense',vbill:'Vendor bill',vpay:'Vendor payment',transfer:'Transfer',invoice:'GST invoice',salary:'Salary posted',salpay:'Salary paid',issue:'Material issued',opening:'Opening balance',journal:'Adjustment',loan:'Loans, capital & assets'};
+const TTYPES={receipt:'Payment received',expense:'Expense',vbill:'Vendor bill',vpay:'Vendor payment',transfer:'Transfer',invoice:'GST invoice',salary:'Salary due',salpay:'Salary payment',issue:'Stock issue',opening:'Opening balance',journal:'Journal entry',loan:'Loans, capital & assets'};
 const BOOKK={asset:['fa','Fixed asset'],loan:['loan','Loan / investor'],capital:['cap','Partner capital']};
 const books=kind=>pAll('parties').filter(p=>p.kind===kind).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[BOOKK[kind][0]+':'+p.id,p.name,p]);
 const A={parties:new Map(),projects:new Map(),txns:new Map(),items:new Map(),meta:{},ver:0,ready:false,subs:[]};
@@ -557,7 +555,7 @@ function vendorBills(vid){const bills=pAll('txns').filter(t=>t.party===vid&&(t.t
  return bills.map(b=>{const amt=b.lines.filter(l=>l.a==='vend:'+vid).reduce((x,l)=>x+l.cr,0);const p=Math.min(paid,amt);paid-=p;return{...b,billAmt:amt,open:amt-p}}).filter(b=>b.open>0.5)}
 
 /* ---------- money home ---------- */
-V.money=()=>{$('#title').textContent='Money';
+V.money=()=>{$('#title').textContent='Finance';
  if(!A.ready){$('#view').innerHTML='<p class="mut">Loading accounts…</p>';return}
  if(!fin())return V.mycash();
  const b=balances(),t=today();
@@ -570,7 +568,7 @@ V.money=()=>{$('#title').textContent='Money';
  const svcOpen=pAll('txns').filter(x=>x.type==='receipt'&&x.svc&&!x.nogst&&(x.lines||[]).some(l=>/^cust:/.test(l.a))&&!pAll('txns').some(i=>i.type==='invoice'&&i.party===x.party&&(i.date||'')>=(x.date||'')));
  const loanDue=books('loan').filter(([a,,p])=>+p.monthly>0&&-(b[a]||0)>0&&!pAll('txns').some(x=>x.type==='loan'&&x.act==='return'&&x.party===p.id&&(x.date||'').slice(0,7)===t.slice(0,7)));
  const recent=pAll('txns').sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0)).slice(0,15);
- $('#view').innerHTML=`<h2>Money</h2>
+ $('#view').innerHTML=`<h2>Finance</h2>
  <div class="kpis">${k('SIB Bank',b['bank:sib']||0,'ledger=bank:sib')}${k('HDFC Bank',b['bank:hdfc']||0,'ledger=bank:hdfc')}${k('Office cash',b['cash:office']||0,'ledger=cash:office')}</div>
  <div class="kpis">${k('Cash with staff',staff,'accounts')}${k('To collect',recv,'parties=customer')}${k('Vendors to pay',pay,'parties=vendor','red')}</div>
  <div class="kpis">${k('Advances held',adv,'parties=customer')}${k('Salary due',sal,'payroll','red')}${k('Vendor due 7 days',dueWeek.reduce((s,x)=>s+x.open,0),'parties=vendor','red')}</div>
@@ -765,7 +763,7 @@ function txSheet(id){const t=A.txns.get(id);if(!t)return;const locked=A.meta.loc
   try{await delRec('txns',id);if(t.type==='issue'&&t.item){const it=A.items.get(t.item);if(it)await saveItem(it.id,{qty:(+it.qty||0)+(+t.qty||0)})}if(t.stockOut)await moveStock(t.stockOut,1);if(t.stockIn)await moveStock(t.stockIn,-1);closeSheet();toast('Deleted')}catch(e){toast('Could not delete: '+(e.message||e))}}}
 
 /* ---------- accounts list & ledger ---------- */
-V.accounts=()=>{$('#title').textContent='Accounts';const b=balances();
+V.accounts=()=>{$('#title').textContent='Ledger & bank';const b=balances();
  const row=([a,l])=>`<a href="#ledger=${esc(a)}" class="card" style="display:flex;justify-content:space-between;text-decoration:none;color:inherit;padding:12px"><span>${esc(l)}</span><b style="color:${(b[a]||0)<0?'var(--red)':''}">${inr(b[a]||0)}</b></a>`;
  $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts</h2><h3>Banks & office</h3>${BANKS.map(row).join('')}<h3>Cash with staff</h3><p class="mut small" style="margin-top:-4px">Positive: company cash they hold. Negative: they spent their own money and Hipzone owes them.</p>${workerCash().map(row).join('')}${ownerCash().length?`<h3>Owners</h3><p class="mut small" style="margin-top:-4px">Owner loan. Negative: Hipzone owes the owner and repays it later. Positive: the owner holds company money.</p>${ownerCash().map(row).join('')}`:''}<h3>Group companies</h3><p class="mut small" style="margin-top:-4px">Positive: they owe Hipzone. Negative: Hipzone owes them.</p>${GROUPCOS.map(row).join('')}${[['loan','Loans & investors','What Hipzone still owes on each loan or investment.'],['capital','Partner capital','Money partners put in as ownership, not to be repaid.'],['asset','Fixed assets','Vehicles, tools, computers, furniture and deposits at cost.']].map(([k,h,d])=>{const r=books(k);return r.length?`<h3>${h}</h3><p class="mut small" style="margin-top:-4px">${d}</p>${r.map(([a,l,p])=>row([a,l+(+p.monthly?' · '+inr(p.monthly)+'/month':'')])).join('')}`:''}).join('')}`};
 V.ledger=a=>{$('#title').textContent='Ledger';const isBank=a.startsWith('bank:');
@@ -857,7 +855,7 @@ V.payroll=()=>{$('#title').textContent='Salary';const m=ymd().slice(0,7);
  const sp=$('#salpost');if(sp)sp.onclick=async()=>{sp.disabled=true;let n=0;for(const [e,u] of emps){if(posted.has(e))continue;await post({type:'salary',date:today(),month:m,emp:e,note:'Salary '+m,lines:[{a:'exp:Salary',dr:+u.salary},{a:'emp:'+e,cr:+u.salary}]},1);n++}toast(`Posted salary for ${n} people`);render(true)}};
 
 /* ---------- reports ---------- */
-V.accrep=()=>{$('#title').textContent='Accounts reports';const b=balances();
+V.accrep=()=>{$('#title').textContent='Financial reports';const b=balances();
  const months=[];const d=new Date();for(let k=11;k>=0;k--){const x=new Date(d.getFullYear(),d.getMonth()-k,1);months.push(x.getFullYear()+'-'+pad(x.getMonth()+1))}
  const pl=months.map(m=>{let inc=0,exp=0,go=0,gi=0;const cat={};for(const t of A.txns.values()){if((t.date||'').slice(0,7)!==m||t.type==='opening')continue;for(const l of t.lines){if(l.a.startsWith('inc:'))inc+=l.cr-l.dr;if(l.a.startsWith('exp:')){exp+=l.dr-l.cr;cat[l.a.slice(4)]=(cat[l.a.slice(4)]||0)+l.dr-l.cr}if(l.a==='gst:out')go+=l.cr-l.dr;if(l.a==='gst:in')gi+=l.dr-l.cr}}return{m,inc,exp,net:inc-exp,go,gi,cat}}).filter(r=>r.inc||r.exp||r.go||r.gi);
  const ecats={};for(const r of pl)for(const [c,v] of Object.entries(r.cat))ecats[c]=(ecats[c]||0)+v;const em=Math.max(1,...Object.values(ecats));
@@ -876,8 +874,8 @@ V.accrep=()=>{$('#title').textContent='Accounts reports';const b=balances();
  <p class="mut small">Management figures from the app. GST returns and statutory accounts stay with the CA.</p>`};
 
 /* ---------- opening balances, lock, company ---------- */
-V.accset=()=>{$('#title').textContent='Setup';if(!isAdmin()){$('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="card"><b>Only an Admin can open this page.</b><p class="mut small" style="margin:6px 0 0">You are signed in as ${esc(S.email)} with the role <b>${esc(S.me?.role||'unknown')}</b>. Sign out from More and sign in with the admin Gmail.</p></div>`;return}formOpen=true;const op=pAll('txns').filter(t=>t.type==='opening');const co=A.meta.company||{};
- $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Accounts setup</h2>
+V.accset=()=>{$('#title').textContent='Finance setup';if(!isAdmin()){$('#view').innerHTML=`<button class="back" data-back>‹ Back</button><div class="card"><b>Only an Admin can open this page.</b><p class="mut small" style="margin:6px 0 0">You are signed in as ${esc(S.email)} with the role <b>${esc(S.me?.role||'unknown')}</b>. Sign out from More and sign in with the admin Gmail.</p></div>`;return}formOpen=true;const op=pAll('txns').filter(t=>t.type==='opening');const co=A.meta.company||{};
+ $('#view').innerHTML=`<button class="back" data-back>‹ Back</button><h2>Finance setup</h2>
  <div class="card"><b>Opening balances</b><p class="mut small" style="margin:4px 0 8px">Fill the Hipzone opening balance Excel file, then upload it here. You can load one section at a time. Rows already in the app are skipped.</p>
  <label class="f">Go-live date (balances as on this day)<input id="ob_date" type="date" value="${esc(today())}"></label>
  <label class="f">What are you importing?<select id="ob_sec"><option value="">Everything in the file</option>${OBSEC.map(x=>`<option value="${x.k}"${A._obSec===x.k?' selected':''}>${esc(x.t)}</option>`).join('')}</select></label>
@@ -1134,7 +1132,7 @@ async function syncTeam(pid,team){for(const d of W.docs.values())if(d.project===
 
 /* ---------- project page ---------- */
 V.project=id=>{const p=A.projects.get(id);$('#title').textContent='Project';if(!p){$('#view').innerHTML='<button class="back" data-back>‹ Back</button><div class="card empty">Loading…</div>';return}
- const tabs=[['over','Overview'],['visits','Jobs'],['mats','Materials'],['docs','Documents'],...(fin()?[['money','Money']]:[])];
+ const tabs=[['over','Overview'],['visits','Jobs'],['mats','Materials'],['docs','Documents'],...(fin()?[['money','Finance']]:[])];
  const tab=tabs.some(t=>t[0]===S.ptab)?S.ptab:'over';const c=custOf(p),st=PSTAGES[pType(p)],cur=st.indexOf(pStage(p));
  const vis=pVisits(id),docs=[...W.docs.values()].filter(d=>d.project===id);const ml=mapLink(p);
  const hero=`<div class="hero"><h2 style="margin:0 0 2px">${esc(projName(id))}</h2><div style="opacity:.8">${esc(c.name)} · ${esc(PTYPE[pType(p)])}</div>
@@ -1496,7 +1494,7 @@ V.activity=()=>{$('#title').textContent='Activity log';if(!isAdmin()){location.h
  <div id="al_list"><div class="card empty small">Loading…</div></div><p class="small mut">Kept from 2 Jan 2027. Entries can't be edited or removed, even by an admin.</p>`;
  $('#al_d').onchange=e=>{S.alDay=e.target.value||today();V.activity()};$('#al_w').onchange=e=>{S.alWho=e.target.value;V.activity()};
  $('#al_t').onclick=e=>{const b=e.target.closest('[data-v]');if(b){S.alType=b.dataset.v;V.activity()}};
- const C={parties:'Customer / vendor',projects:'Project',txns:'Money entry',visits:'Job',tickets:'Ticket',leads:'Lead',users:'Team',leaves:'Leave',punches:'Attendance',products:'Stock item',meta:'Settings',docs:'Document',quotations:'Quotation',session:'Login',opening:'Import'};
+ const C={parties:'Party',projects:'Project',txns:'Money entry',visits:'Job',tickets:'Ticket',leads:'Lead',users:'Team',leaves:'Leave',punches:'Attendance',products:'Stock item',meta:'Settings',docs:'Document',quotations:'Quotation',session:'Login',opening:'Import'};
  const A2={create:'Added',update:'Changed',delete:'Deleted',login:'Logged in',import:'Imported'};
  const link=l=>({parties:'party=',projects:'project=',visits:'job=',tickets:'ticket=',leads:'lead='}[l.col]||'')+l.id;
  fs.collection('logs').where('t','>=',from).where('t','<',to).orderBy('t','desc').limit(500).get().then(sn=>{if(route()!=='activity')return;
@@ -1951,7 +1949,7 @@ async function pdfOf(el,fname){toast('Making PDF…');await loadJs('https://cdnj
 const AN=window.AN={};  // global so onclick="AN.x()" buttons can reach it
 V.analytics=()=>{$('#title').textContent='Analysis';if(isExt()){location.hash='today';return}const pk=S.anP||'month',R=periodRange(pk),sec=S.anS||(fin()?'money':'sales');
  const P={month:'This month',lastmonth:'Last month',quarter:'This quarter',fy:'This FY',all:'All time',custom:'Custom'};
- const secs=[...(fin()?[['money','Money']]:[]),['sales','Sales'],['projects','Projects'],['field','Field & support'],...(isMgr()||fin()?[['people','People']]:[])];
+ const secs=[...(fin()?[['money','Finance']]:[]),['sales','Sales'],['projects','Projects'],['field','Field & support'],...(isMgr()||fin()?[['people','People']]:[])];
  let body='';
  if(sec==='money'&&fin()){const tx=pAll('txns').filter(t=>inR(t.date,R)&&t.type!=='opening');let inc=0,exp=0,gout=0,gin=0;const ec={},mo={};
   for(const t of tx)for(const l of t.lines){const v=l.dr-l.cr,k=(t.date||'').slice(0,7);if(l.a.startsWith('inc:')){inc-=v;(mo[k]=mo[k]||{i:0,e:0}).i-=v}if(l.a.startsWith('exp:')){exp+=v;ec[l.a.slice(4)]=(ec[l.a.slice(4)]||0)+v;(mo[k]=mo[k]||{i:0,e:0}).e+=v}if(l.a==='gst:out')gout-=v;if(l.a==='gst:in')gin+=v}
